@@ -12,6 +12,7 @@ Early. What has and has not been run by its authors (Ubuntu 24.04, g++ 13.3, puy
 
 - **Run:** `npm run toolchain` end to end. Every built-in kind compiles, within the size limits, from the page and from `acb`; so does every Consensus ratio from 1:1 to 51:100 (about 3 KB each). Two compiles of one source give the same bytes. The 13 proofs in `public/proofs` prove again from their sources (`npm run proofs:check`).
 - **Run against TestNet, read-only or by simulation:** the create of an application compiled from Solidity and of a native one; `acb verify` against a live application; reading global state in **Call**; a verify link checking a live application against a proof; and the four logic signatures with tests, each approving what it should and refusing its near-misses (`ACB_NET_TESTS=1 npm test`).
+- **Read:** the TEAL of the five logic signatures, against their sources, by one reader ([`docs/review.md`](docs/review.md)); it led to two fixes. The applications' TEAL has not been read yet.
 - **In a browser, against a stand-in for Parsec:** connect, the network check, the Deploy ladder through "create simulated", a signing request and its refusal.
 - **Not yet run: any signed transaction**, a real Parsec, or Pera by hand. The second step of a Solidity deploy (fund, then `__postInit`) cannot be simulated before the application exists, so its first real run is yours. Use TestNet.
 - Not measured: the opcode cost of the Consensus constructor at 13 and 100 seats. Not seen: box display against a live application with boxes.

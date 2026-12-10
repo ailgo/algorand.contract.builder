@@ -67,7 +67,9 @@ account from **Call** if it makes inner transactions or keeps boxes.
 
 - **Contract account.** The program's hash is an address. Fund it, then spend from it with the form
   under the ladder: the page builds the transaction, attaches the program and its arguments,
-  simulates and sends. No wallet signs.
+  simulates and sends. No wallet signs, unless *Pay the fee from my wallet* is ticked: then the
+  program's transaction pays no fee and a payment of nothing from your wallet to itself, in the same
+  group, pays for both. A program that allows its account no fee, such as OptInOnly, needs this.
 - **Delegated.** An account signs the program once; whoever holds the signed copy can send, from that
   account, whatever the program approves, until the program's last round or a rekey. Browser
   wallets, Parsec included, do not sign programs. Sign it with `acb lsig sign` and load the file.

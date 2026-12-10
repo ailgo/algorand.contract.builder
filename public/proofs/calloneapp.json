@@ -6,7 +6,7 @@
   "mode": "logicsig-delegated",
   "entry": "CallOneApp.sol",
   "sources": {
-    "CallOneApp.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {LogicSig, Txn} from \"libs/AVM.sol\";\n\n/// @title CallOneApp: lets a holder call one application from your account\n/// @notice Approves NoOp calls of application 1234 that do not rekey the account, pay a fee of at\n/// most MAX_FEE and expire by round LAST_ROUND. Signed by an account, it lets whoever holds the\n/// signed program send those calls from that account, and nothing else.\n/// @dev An application call has no close-out field: with its type, application, completion and\n/// rekey field checked, the only amount it takes from the account is its fee, once per call, for\n/// as many calls as the holder sends until LAST_ROUND.\ncontract CallOneApp is LogicSig {\n    uint64 constant APP_ID = 1234;\n    uint64 constant MAX_FEE = 2000;\n    uint64 constant LAST_ROUND = 60000000;\n\n    function approve() external view logicsig returns (bool) {\n        return Txn.typeEnum() == 6 // appl: an application call\n            && Txn.applicationId() == APP_ID\n            && Txn.onCompletion() == 0 // NoOp\n            && Txn.rekeyTo() == address(0)\n            && Txn.fee() <= MAX_FEE\n            && Txn.lastValid() <= LAST_ROUND;\n    }\n}\n"
+    "CallOneApp.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {LogicSig, Txn} from \"libs/AVM.sol\";\n\n/// @title CallOneApp: lets a holder call one application from your account\n/// @notice Approves NoOp calls of application 1234 that do not rekey the account, pay a fee of at\n/// most MAX_FEE and expire by round LAST_ROUND. Signed by an account, it lets whoever holds the\n/// signed program send those calls from that account, and nothing else.\n/// @dev An application call has no close-out field: with its type, application, completion and\n/// rekey field checked, the only amount it takes from the account is its fee, once per call, for\n/// as many calls as the holder sends until LAST_ROUND.\ncontract CallOneApp is LogicSig {\n    uint64 constant APP_ID = 1234;\n    uint64 constant MAX_FEE = 2000;\n    uint64 constant LAST_ROUND = 80000000;\n\n    function approve() external view logicsig returns (bool) {\n        return Txn.typeEnum() == 6 // appl: an application call\n            && Txn.applicationId() == APP_ID\n            && Txn.onCompletion() == 0 // NoOp\n            && Txn.rekeyTo() == address(0)\n            && Txn.fee() <= MAX_FEE\n            && Txn.lastValid() <= LAST_ROUND;\n    }\n}\n"
   },
   "flags": {
     "optimizationLevel": 2,
@@ -28,8 +28,8 @@
     {
       "contract": "CallOneApp",
       "file": "bin",
-      "sha256": "e45ff7aaa2e340d8bf95fe7384ac0220a76e3ec80a38ea59d218f0c1227f36ee",
-      "size": 98
+      "sha256": "c03ff5c6e02cfd9f6b60950564515cae33e8ce6b46bc153a5b1b6197feec1556",
+      "size": 101
     }
   ],
   "provenance": "Printed by algorand.contract.builder from this kind's default settings."

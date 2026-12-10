@@ -408,6 +408,7 @@ function lsigCard(a: LsigArtifact, address: string): HTMLElement {
 }
 
 /** A form that builds one transaction from `sender`, attaches the program, simulates and sends. No wallet signs. */
+let pool = false;
 function spendForm(a: LsigArtifact, lsigOf: (args: Uint8Array[]) => algosdk.LogicSigAccount, sender: string): HTMLElement {
   const kinds: [Spend, string][] = [['pay', 'Payment'], ['optin', 'Asset opt-in'], ['axfer', 'Asset transfer'], ['appl', 'Application call']];
   const f = {
@@ -416,6 +417,8 @@ function spendForm(a: LsigArtifact, lsigOf: (args: Uint8Array[]) => algosdk.Logi
     first: input('First valid round', { placeholder: 'empty: now', help: 'Set this when the program requires a round, for example a multiple of its period.' }),
     lease: input('Lease', { placeholder: '32 bytes of hex, when the program requires one' }),
   };
+  const pooled = h('input', { type: 'checkbox', checked: pool });
+  pooled.addEventListener('change', () => { pool = pooled.checked; renderPanel(); });
   const args = argInputs(a.entryArgs);
   const go = async (): Promise<void> => {
     let build: (sp: algosdk.SuggestedParams) => algosdk.Transaction;
@@ -423,7 +426,8 @@ function spendForm(a: LsigArtifact, lsigOf: (args: Uint8Array[]) => algosdk.Logi
     try {
       const raw = args.read();
       lsig = lsigOf(a.entryArgs.map((x, i) => algosdk.ABIType.from(x.type).encode(raw[i])));
-      const fee = microAlgos(f.fee.input.value);
+      if (pool && !wallet.account()) throw new Error('Connect a wallet to pay the fee from it.');
+      const fee = pool ? 0n : microAlgos(f.fee.input.value);
       const first = f.first.input.value.trim() ? BigInt(f.first.input.value.trim()) : null;
       const leaseText = f.lease.input.value.trim().replace(/^0x/, '');
       const lease = leaseText ? Uint8Array.from(leaseText.match(/../g) ?? [], (b) => parseInt(b, 16)) : undefined;
@@ -436,6 +440,13 @@ function spendForm(a: LsigArtifact, lsigOf: (args: Uint8Array[]) => algosdk.Logi
       else if (spend === 'axfer') { const r = to(); const asset = id(f.asset.input, 'Asset id'); const amt = id(f.amount.input, 'Amount'); build = (sp) => assetTransfer({ sender, receiver: r, assetId: asset, amount: amt, sp: at(sp) }); }
       else { const app = id(f.app.input, 'Application id'); build = (sp) => bareCall({ sender, appId: app, sp: at(sp), onComplete: algosdk.OnApplicationComplete.NoOpOC }); }
     } catch (e) { log('error', message(e)); return; }
+    if (pool) {
+      // Fee pooling: the program's transaction pays nothing; a payment of nothing from the wallet to itself pays for both.
+      const me = wallet.account()!;
+      await act((sp, min) => ({ txns: [build(sp), payment({ sender: me, receiver: me, amount: 0n, sp: withFee(sp, min * 2n) })], lsigs: [lsig, null] }),
+        { what: `Send from ${sender.slice(0, 6)}… by ${a.name}, fee from ${me.slice(0, 6)}…`, appCalls: false, unaudited: true });
+      return;
+    }
     await act((sp) => ({ txns: [build(sp)], lsigs: [lsig] }), { what: `Send from ${sender.slice(0, 6)}… by ${a.name}`, appCalls: false, noWallet: true, unaudited: true });
   };
   return h('div', { class: 'group' }, h('h3', {}, 'Send a transaction it approves'),
@@ -445,7 +456,8 @@ function spendForm(a: LsigArtifact, lsigOf: (args: Uint8Array[]) => algosdk.Logi
     spend === 'optin' || spend === 'axfer' ? f.asset.el : null,
     spend === 'pay' || spend === 'axfer' ? f.amount.el : null,
     spend === 'appl' ? f.app.el : null,
-    f.fee.el, f.first.el, spend === 'pay' ? f.lease.el : null,
+    h('label', { class: 'check', style: 'margin:6px 0' }, pooled, 'Pay the fee from my wallet, in the same group (for a program that allows the account no fee)'),
+    pool ? null : f.fee.el, f.first.el, spend === 'pay' ? f.lease.el : null,
     args.empty ? null : h('div', { class: 'lsig-args' }, h('div', { class: 'help', style: 'margin:6px 0' }, 'Arguments for the program'), args.el),
     h('button', { class: 'btn primary', type: 'button', disabled: S.busy || a.overLimit, onclick: () => void go() }, S.busy ? 'Working…' : 'Simulate and send'));
 }

@@ -7,6 +7,7 @@
 | [`acb.md`](acb.md) | The command line: every command, option, environment variable and exit status |
 | [`companion.md`](companion.md) | The local compile service: its endpoints, what it refuses and why, its settings |
 | [`proofs.md`](proofs.md) | The proof format, how a proof is checked, verify links |
+| [`review.md`](review.md) | The TEAL of each shipped kind, read against its source: what was checked and what was found |
 | [`parsec.md`](parsec.md) | What the Parsec wallet offers over Parsec Connect, and what follows for this page |
 | [`../public/docs/consensus.md`](../public/docs/consensus.md) | The Consensus kind: ratios, motions, costs (served with the page) |
 | [`../ROADMAP.md`](../ROADMAP.md) | What comes next, in order, and where each step stands |

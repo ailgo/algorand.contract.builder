@@ -53,7 +53,7 @@
     "about": "An account that can receive one asset and can never spend it.",
     "mode": "logicsig-account",
     "compiler": "puya-sol",
-    "bytes": 109
+    "bytes": 107
   },
   {
     "id": "lowfeeonly",
@@ -69,7 +69,7 @@
     "about": "A session key for one application.",
     "mode": "logicsig-delegated",
     "compiler": "puya-sol",
-    "bytes": 98
+    "bytes": 101
   },
   {
     "id": "recurringpayment",

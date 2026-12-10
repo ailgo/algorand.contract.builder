@@ -1,0 +1,104 @@
+# What was read
+
+Roadmap step 7.1: the TEAL of each shipped kind, read against its source, with what was found.
+This is one reader's reading, not an audit. A second reader is step 7.2 and has not happened.
+
+Read on 2026-12-09, from the sources in `public/proofs/`, compiled by puya-sol `5eed4d44`
+(solc 0.8.39, Puya 5.10.1) at optimisation level 2, with each kind's default settings.
+
+## How
+
+For each program: the source, then its TEAL, line by line. Every branch was followed to its
+`return` with the stack written down, to check that each path that fails a condition returns 0
+with nothing left over that changes the answer, and that the path that passes checks every
+condition the source names, in the source's terms. Then: what the program does *not* check, and
+what that lets a holder or a stranger do. Each logic signature was then asked about its near
+misses on TestNet by simulation (`ACB_NET_TESTS=1 node --test test/lsig.net.test.ts`).
+
+## AVM version
+
+Every program is `#pragma version 13`. A version 13 logic signature was simulated on TestNet and on
+MainNet (algod 5.1.1 on both): both ran it and refused it only for the unfunded account, so both
+networks accept version 13.
+
+## Logic signatures
+
+The logic signatures are read first: a contract account holds funds under its program alone, and a
+delegated one speaks for the account that signed it.
+
+### HashLock · contract account · 135 bytes · `1cca2863…`
+
+Checks: a payment; no close-out; no rekey; fee at most 2000; SHA-256 of the first argument equals
+`DIGEST`. The argument is read as ARC-4 `bytes` (a 2-byte length, checked against the argument's
+length) before it is hashed. All five failing paths return 0.
+
+Does not check: the receiver or the amount. By design, whoever knows the secret is paid. Once the
+secret has been used once it is public, and anyone can send further payments to anyone, down to
+the minimum balance (a close-out is refused, so the minimum balance stays). The source says the
+first use can be raced; it is also true that **the first use opens the whole balance to everyone.**
+Fund it with what one payment should carry.
+
+### OptInOnly · contract account · 107 bytes · `95c44793…`
+
+Checks: an asset transfer; of the one asset; of zero units; to the account itself; no asset
+close-out; no rekey; and since this reading, **a fee of 0**.
+
+**Found, and changed:** a zero-unit transfer to itself is approved again after the opt-in. With the
+fee the account paid capped at 1000 microAlgos, anyone could repeat it and spend the account's Algos
+one fee at a time. The default is now a fee of 0: whoever wants the opt-in pays its fee from another
+transaction in the same group, and the Deploy view's spend form has *Pay the fee from my wallet* for
+this. A fee above 0 can still be chosen, and the form and the source both say what it allows. The
+pin moved from `8056e7ed…` (109 bytes) to `95c44793…`.
+
+Does not check: anything in the rest of the group. It does not need to: its own transaction moves
+nothing.
+
+### LowFeeOnly · either · 8 bytes · `43438987…`
+
+`txn Fee; pushint 1000; <=; return`. The source says it checks only the fee, and that is what it
+does: as a contract account anyone can empty it; signed as a delegation it hands over the account,
+rekey included. It ships as the smallest shape of a logic signature, labelled unsafe. **Never fund
+or sign it as it is.**
+
+### CallOneApp · delegated · 101 bytes · `c03ff5c6…`
+
+Checks: an application call; to application `APP_ID`; NoOp; no rekey; fee at most 2000; last valid
+round at most `LAST_ROUND`. All six failing paths return 0.
+
+An application call has no close-out field and moves no Algos itself, so what the holder can take
+from the signing account is fees, as the source says: up to 2000 microAlgos per call, for as many
+calls as they send until `LAST_ROUND`. It does not limit the call's arguments, its foreign
+references or the rest of its group; the called application decides what a call may do. What
+the called application does from its own account is its own affair; it cannot spend the signer's.
+
+**Found, and changed:** the default `LAST_ROUND` was 60,000,000, which both TestNet (about
+70,000,000) and MainNet (about 67,700,000) have passed: the default approved nothing. That fails
+safe, but it is useless as a starting point. The default is now 80,000,000, and the round field
+shows the current round and a date for the one typed.
+
+### RecurringPayment · delegated · 212 bytes · `9ef6ca81…`
+
+Checks: a payment; the argument is 32 bytes and its SHA-256 is `RECEIVER_DIGEST`; the payment's
+receiver is that argument; the amount is exactly `AMOUNT`; no close-out; no rekey; fee at most
+`MAX_FEE`; first valid round a multiple of `PERIOD`; last valid round exactly 1000 after the first;
+last valid round at most `LAST_ROUND`; the lease is `LEASE`. Every failing path returns 0, including
+the two early ones that must drop the argument or the group index from the stack (`bury 1`, `pop`);
+both were traced.
+
+One payment per window holds because the network refuses a second transaction with the same sender
+and lease until the first one's last valid round, and a transaction starting on that window's
+multiple is dead by then. The generator refuses a `PERIOD` under 1001, so windows never overlap.
+
+**Found, and changed:** the same past default `LAST_ROUND` as CallOneApp, now 80,000,000.
+
+## Applications
+
+Not yet read line by line: Counter, Storage, ASA issuer, Vault, Consensus, and the native
+Membership, Managed and blank contracts. What is known of them comes from their sources, their
+offline and compile tests, and simulations of their creates. Until they are read, use them on
+TestNet.
+
+## What would change this
+
+A new puya-sol pin changes the bytes. Step 7.4 moves the pin, proves every kind again and records what
+changed in the bytes; this reading then applies only where the bytes are unchanged.

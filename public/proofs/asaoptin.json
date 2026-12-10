@@ -6,7 +6,7 @@
   "mode": "logicsig-account",
   "entry": "OptInOnly.sol",
   "sources": {
-    "OptInOnly.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {LogicSig, Txn, Group} from \"libs/AVM.sol\";\n\n/// @title OptInOnly: an account that anyone may opt in to one asset, and nothing else\n/// @notice Approves only a transfer of zero units of asset 31566704 from this account to itself,\n/// which is how an account opts in. It can never send the asset, close or rekey.\ncontract OptInOnly is LogicSig {\n    uint64 constant ASSET_ID = 31566704;\n    uint64 constant MAX_FEE = 1000;\n\n    function approve() external view logicsig returns (bool) {\n        uint64 i = Txn.groupIndex();\n        return Txn.typeEnum() == 4 // axfer\n            && Group.txnAssetId(i) == ASSET_ID\n            && Group.txnAssetAmount(i) == 0\n            && Group.txnAssetReceiver(i) == Txn.sender()\n            && Txn.assetCloseTo() == address(0)\n            && Txn.rekeyTo() == address(0)\n            && Txn.fee() <= MAX_FEE;\n    }\n}\n"
+    "OptInOnly.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {LogicSig, Txn, Group} from \"libs/AVM.sol\";\n\n/// @title OptInOnly: an account that anyone may opt in to one asset, and nothing else\n/// @notice Approves only a transfer of zero units of asset 31566704 from this account to itself,\n/// which is how an account opts in. It can never send the asset, close or rekey.\n/// @dev The account pays no fee: whoever wants the opt-in pays it from another transaction in the same\n/// group (fee pooling). A zero-unit transfer to itself is approved again after the opt-in, so a fee\n/// paid by the account would let anyone spend its Algos, one fee at a time.\ncontract OptInOnly is LogicSig {\n    uint64 constant ASSET_ID = 31566704;\n    uint64 constant MAX_FEE = 0;\n\n    function approve() external view logicsig returns (bool) {\n        uint64 i = Txn.groupIndex();\n        return Txn.typeEnum() == 4 // axfer\n            && Group.txnAssetId(i) == ASSET_ID\n            && Group.txnAssetAmount(i) == 0\n            && Group.txnAssetReceiver(i) == Txn.sender()\n            && Txn.assetCloseTo() == address(0)\n            && Txn.rekeyTo() == address(0)\n            && Txn.fee() <= MAX_FEE;\n    }\n}\n"
   },
   "flags": {
     "optimizationLevel": 2,
@@ -28,8 +28,8 @@
     {
       "contract": "OptInOnly",
       "file": "bin",
-      "sha256": "8056e7ed82e7c4aea7306464a6a22bc5507b1830e809ec6f2168c95c38fde56a",
-      "size": 109
+      "sha256": "95c447931e58bd5a0b3600a81ef5bf38a914d3efdba41fc5f307c619c0dc12fb",
+      "size": 107
     }
   ],
   "provenance": "Printed by algorand.contract.builder from this kind's default settings."

@@ -48,18 +48,23 @@ export const hashLock: Kind = {
 };
 
 export type AsaOptInOpts = { name: string; assetId: string; maxFee: string; info: { license: string } };
-const asaOptInDefaults: AsaOptInOpts = { name: 'OptInOnly', assetId: '31566704', maxFee: '1000', info: { license: 'MIT' } };
+const asaOptInDefaults: AsaOptInOpts = { name: 'OptInOnly', assetId: '31566704', maxFee: '0', info: { license: 'MIT' } };
 export function printAsaOptIn(o: AsaOptInOpts = asaOptInDefaults): string {
   const c = new Check();
   const name = c.name(o.name);
   const assetId = c.uint(o.assetId, 'assetId', U64, 1n);
-  const maxFee = c.uint(o.maxFee, 'maxFee', U64, 1000n);
+  const maxFee = c.uint(o.maxFee, 'maxFee', U64, 0n);
   const lic = c.license(o);
   c.done();
   return `${head(lic, 'LogicSig, Txn, Group')}
 /// @title ${name}: an account that anyone may opt in to one asset, and nothing else
 /// @notice Approves only a transfer of zero units of asset ${assetId} from this account to itself,
 /// which is how an account opts in. It can never send the asset, close or rekey.
+/// @dev ${maxFee === 0n ? `The account pays no fee: whoever wants the opt-in pays it from another transaction in the same
+/// group (fee pooling). A zero-unit transfer to itself is approved again after the opt-in, so a fee
+/// paid by the account would let anyone spend its Algos, one fee at a time.` : `The account pays up to MAX_FEE per transaction. A zero-unit transfer to itself is approved again
+/// after the opt-in, so anyone can repeat it and spend the account's Algos, one fee at a time.
+/// Set MAX_FEE to 0 to have whoever wants the opt-in pay its fee from the same group instead.`}
 contract ${name} is LogicSig {
     uint64 constant ASSET_ID = ${assetId};
     uint64 constant MAX_FEE = ${maxFee};
@@ -81,7 +86,7 @@ export const asaOptIn: Kind = {
   id: 'AsaOptIn', label: 'Asset opt-in only', file: (o) => `${String(o.name)}.sol`,
   about: 'An account that can receive one asset and can never spend it.',
   api: { print: printAsaOptIn as never, defaults: asaOptInDefaults },
-  fields: [text('Settings', 'name', 'Name'), text('Asset', 'assetId', 'Asset id', 'The default is USDC on MainNet.'), text('Limits', 'maxFee', 'Highest fee', 'In microAlgos.'), license],
+  fields: [text('Settings', 'name', 'Name'), text('Asset', 'assetId', 'Asset id', 'The default is USDC on MainNet.'), text('Limits', 'maxFee', 'Highest fee', 'In microAlgos. 0, the default: the account pays nothing and the opt-in is paid for from the same group. Above 0, anyone can repeat the opt-in and spend the account\'s Algos on fees.'), license],
 };
 
 export type LowFeeOpts = { name: string; maxFee: string; info: { license: string } };
@@ -116,7 +121,7 @@ export const lowFee: Kind = {
 
 // ── delegated signatures ─────────────────────────────────────────────────────
 export type CallOneAppOpts = { name: string; appId: string; maxFee: string; lastRound: string; info: { license: string } };
-const callOneAppDefaults: CallOneAppOpts = { name: 'CallOneApp', appId: '1234', maxFee: '2000', lastRound: '60000000', info: { license: 'MIT' } };
+const callOneAppDefaults: CallOneAppOpts = { name: 'CallOneApp', appId: '1234', maxFee: '2000', lastRound: '80000000', info: { license: 'MIT' } };
 export function printCallOneApp(o: CallOneAppOpts = callOneAppDefaults): string {
   const c = new Check();
   const name = c.name(o.name);
@@ -157,7 +162,7 @@ export const callOneApp: Kind = {
 };
 
 export type RecurringOpts = { name: string; receiver: string; amount: string; period: string; maxFee: string; lastRound: string; info: { license: string } };
-const recurringDefaults: RecurringOpts = { name: 'RecurringPayment', receiver: '', amount: '1000000', period: '100000', maxFee: '1000', lastRound: '60000000', info: { license: 'MIT' } };
+const recurringDefaults: RecurringOpts = { name: 'RecurringPayment', receiver: '', amount: '1000000', period: '100000', maxFee: '1000', lastRound: '80000000', info: { license: 'MIT' } };
 export function printRecurring(o: RecurringOpts = recurringDefaults): string {
   const c = new Check();
   const name = c.name(o.name);

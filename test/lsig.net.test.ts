@@ -36,6 +36,23 @@ async function ask(program: Uint8Array, args: Uint8Array[], make: (sender: strin
   assert.equal(got, want, `${label}: ${msg.slice(0, 300)}`);
 }
 
+// A group in which a funded account pays the fee for the program's transaction (fee pooling). The
+// payer's transaction is left unsigned: a simulation with empty signatures allowed.
+const PAYER = 'AAALPIHQEMQTFZGOWNXSVL77J6KJA7MZUYI7GJQZZSQFYDSU4FGHYQUKOA';
+async function askPooled(program: Uint8Array, make: (sender: string) => algosdk.Transaction, want: 'logic passes' | 'logic refuses', label: string): Promise<void> {
+  const l = new algosdk.LogicSigAccount(program, []);
+  const sp = await c.getTransactionParams().do();
+  const mine = make(l.address().toString());
+  const pay = algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: PAYER, receiver: PAYER, amount: 0, suggestedParams: { ...sp, fee: 2000, flatFee: true } });
+  algosdk.assignGroupID([mine, pay]);
+  const signed = algosdk.decodeSignedTransaction(algosdk.signLogicSigTransactionObject(mine, l).blob);
+  const req = new algosdk.modelsv2.SimulateRequest({ allowEmptySignatures: true, txnGroups: [new algosdk.modelsv2.SimulateRequestTransactionGroup({ txns: [signed, new algosdk.SignedTransaction({ txn: pay })] })] });
+  let msg = '';
+  try { msg = (await c.simulateTransactions(req).do()).txnGroups[0].failureMessage ?? 'ok'; } catch (e) { msg = (e as Error).message; }
+  const got = /rejected by logic|logic eval error/i.test(msg) ? 'logic refuses' : /txn dead|malformed|invalid/i.test(msg) ? `? ${msg.slice(0, 200)}` : 'logic passes';
+  assert.equal(got, want, `${label}: ${msg.slice(0, 300)}`);
+}
+
 test('RecurringPayment approves its one payment and nothing near it', { skip, timeout: 180_000 }, async () => {
   const sp = await c.getTransactionParams().do();
   // A period of 1,001 rounds, so that a window is open whenever this runs.
@@ -79,19 +96,20 @@ test('HashLock pays for the preimage and for nothing else', { skip, timeout: 180
   await ask(program, [key], (sender) => algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender, receiver: OTHER, assetIndex: 10458941, amount: 1, suggestedParams: { ...sp, fee: 1000, flatFee: true } }), 'logic refuses', 'an asset transfer');
 });
 
-test('OptInOnly opts its own account in to the one asset and does nothing else', { skip, timeout: 180_000 }, async () => {
+test('OptInOnly opts its own account in to the one asset, pays no fee, and does nothing else', { skip, timeout: 180_000 }, async () => {
   const sp = await c.getTransactionParams().do();
   const ASSET = 10458941;
-  const { program } = await build('AsaOptIn', { assetId: String(ASSET) });
-  const ax = (o: { asset?: number; to?: string; amount?: number; close?: string; rekey?: string; fee?: number }) => (sender: string) => algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender, receiver: o.to ?? sender, assetIndex: o.asset ?? ASSET, amount: o.amount ?? 0, closeRemainderTo: o.close, rekeyTo: o.rekey, suggestedParams: { ...sp, fee: o.fee ?? 1000, flatFee: true } });
-  await ask(program, [], ax({}), 'logic passes', 'the opt-in');
-  await ask(program, [], ax({ asset: ASSET + 1 }), 'logic refuses', 'another asset');
-  await ask(program, [], ax({ to: OTHER }), 'logic refuses', 'a transfer to someone else');
-  await ask(program, [], ax({ amount: 1 }), 'logic refuses', 'a transfer of an amount');
-  await ask(program, [], ax({ close: OTHER }), 'logic refuses', 'closing the holding out');
-  await ask(program, [], ax({ rekey: OTHER }), 'logic refuses', 'rekeying the account');
-  await ask(program, [], ax({ fee: 1001 }), 'logic refuses', 'a fee above the cap');
-  await ask(program, [], (sender) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender, receiver: OTHER, amount: 1, suggestedParams: { ...sp, fee: 1000, flatFee: true } }), 'logic refuses', 'a payment');
+  const { program, source } = await build('AsaOptIn', { assetId: String(ASSET) });
+  assert.match(source, /MAX_FEE = 0;/, 'the default lets the account pay no fee');
+  const ax = (o: { asset?: number; to?: string; amount?: number; close?: string; rekey?: string; fee?: number }) => (sender: string) => algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({ sender, receiver: o.to ?? sender, assetIndex: o.asset ?? ASSET, amount: o.amount ?? 0, closeRemainderTo: o.close, rekeyTo: o.rekey, suggestedParams: { ...sp, fee: o.fee ?? 0, flatFee: true } });
+  await askPooled(program, ax({}), 'logic passes', 'the opt-in, its fee paid by another');
+  await askPooled(program, ax({ fee: 1 }), 'logic refuses', 'any fee paid by the account');
+  await askPooled(program, ax({ asset: ASSET + 1 }), 'logic refuses', 'another asset');
+  await askPooled(program, ax({ to: OTHER }), 'logic refuses', 'a transfer to someone else');
+  await askPooled(program, ax({ amount: 1 }), 'logic refuses', 'a transfer of an amount');
+  await askPooled(program, ax({ close: OTHER }), 'logic refuses', 'closing the holding out');
+  await askPooled(program, ax({ rekey: OTHER }), 'logic refuses', 'rekeying the account');
+  await askPooled(program, (sender) => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender, receiver: OTHER, amount: 1, suggestedParams: { ...sp, fee: 0, flatFee: true } }), 'logic refuses', 'a payment');
 });
 
 test('CallOneApp calls the one application, as NoOp, until its last round', { skip, timeout: 180_000 }, async () => {
