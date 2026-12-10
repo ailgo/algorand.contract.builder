@@ -15,7 +15,9 @@ pragma solidity ^0.8.20;
 /// @title ${name}: Algos anyone can deposit and the owner can withdraw
 /// @dev msg.value is in microAlgos. A deposit is a payment to the application account placed
 /// immediately before the call, in the same group. A withdrawal is an inner payment, whose fee
-/// the caller's transaction pays.
+/// the caller's transaction pays. Only deposits are counted, and only what is counted can be
+/// withdrawn: Algos sent to the application account any other way, the funding paid when it is
+/// deployed included, stay there for good.
 contract ${name} {
     address public immutable owner;
     uint256 public deposited;

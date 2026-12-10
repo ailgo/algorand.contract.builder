@@ -93,10 +93,45 @@ multiple is dead by then. The generator refuses a `PERIOD` under 1001, so window
 
 ## Applications
 
-Not yet read line by line: Counter, Storage, ASA issuer, Vault, Consensus, and the native
-Membership, Managed and blank contracts. What is known of them comes from their sources, their
-offline and compile tests, and simulations of their creates. Until they are read, use them on
-TestNet.
+What every application compiled from Solidity shares, read once in Counter and Vault:
+
+- **Router.** A create must be a bare NoOp, and it only sets `__ctor_pending`. After that every
+  call must be NoOp on an existing application and match a method selector, or it fails. No
+  update, delete, opt-in or close-out route exists: the application is immutable, as the page says.
+- **Constructor.** `__postInit` runs only while `__ctor_pending` is set, only from the creator, and
+  clears it. Until it has run, every other method is refused (`constructor has not run`).
+- **`msg.value`.** The previous transaction in the group (none for the first), counted only when it is
+  a payment *to this application's own address*: `Amount × (Receiver = this application) × (type =
+  pay)`. A payment to anyone else counts as 0, so a deposit cannot be faked, and one payment is
+  counted by one call only (the call right after it). A close-out amount is not counted.
+- **`msg.sender`.** The transaction's sender, except when an application is the caller: then a
+  32-byte value of 24 zero bytes and the caller's application id, puya-sol's way of naming an
+  application as an address.
+- **Storage.** Box pages of 32-byte words, read and written by `__page_read` and `__page_write`.
+  Arithmetic on `uint256` is checked (`overflow`, `underflow`).
+
+### Counter · 428 + 4 bytes · `f0e42085…`
+
+As its source: anyone may raise the count by any amount; the sum is checked against 256 bits. So
+anyone can also raise it to the largest value in one call, after which every raise fails. A count
+anyone can raise is a demonstration, not a tally.
+
+### Vault · 710 + 4 bytes · `7800b395…`
+
+`deposit()` adds `msg.value` (above) to `deposited` and logs it. `withdraw(to, amount)` is refused
+unless `msg.sender` is the owner set by the constructor; it subtracts with an underflow check, so the
+owner can take at most what was deposited, then pays `amount` by an inner payment whose fee the
+caller pays. A `to` whose first 24 bytes are zero is taken as an application: it is paid at that
+application's address and called once with NoOp, as an EVM `receive()` would be; that application can
+refuse, and then the withdrawal fails as a whole. The AVM refuses re-entry into an application already
+in the call chain, so the call cannot reach back into the vault.
+
+**Found:** only deposits are counted, and only what is counted can be withdrawn. Algos sent to the
+application's account any other way, the funding paid in deploy step 2 included, stay there for
+good. The generated source now says so; its program bytes did not change.
+
+Not yet read line by line: Storage (Greeter), ASA issuer, Consensus, and the native Membership,
+Managed and blank contracts. Until they are read, use them on TestNet.
 
 ## What would change this
 
