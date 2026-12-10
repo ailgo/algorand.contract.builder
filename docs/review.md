@@ -180,10 +180,40 @@ as trustworthy as its creator's key.
 
 One method returning `"Hello, " + name`, as ARC-4 `string`. It keeps and moves nothing.
 
-### Not yet read
+### Consensus 2:3 · 2821 + 4 bytes, one extra page · `0d7faee7…`
 
-Consensus (2821 bytes): the largest program, and the one that pays out by vote. Until it is read,
-use it on TestNet.
+The default, 2 of 3 seats, no delay. Read: the seat guard, `move`, `aye`, `execute` and the
+constructor; the storage helpers were read as far as the slots each route touches.
+
+- **Seats.** Fixed in the constructor: exactly `SEATS` accounts, none empty. The guard refuses
+  unless `seat < SEATS` and that seat's account is `msg.sender`. An account listed twice holds two
+  seats and can say aye for each, as the source says.
+- **Motions.** `move` refuses an action above `SIGNAL`, appends a motion, and counts the mover's
+  aye. `aye` refuses a carried motion and a second aye from the same seat (one bit for each seat),
+  counts it, and carries the motion at `NEEDS`, stamping it with the previous block's timestamp.
+- **Bounds.** Every route that names a motion checks its id against the array's length (slot 3,
+  after the three seats) before reading, so an id never moved is refused, and a motion's nine slots
+  (from `keccak256(3) + 9 × id`) never reach another's.
+- **Execute.** In this order: the motion exists; it is carried; the delay has passed (the sum is
+  checked); it has not been executed. Then it is marked executed, and then the action is taken: pay
+  `amount` to `to` (an application's pseudo-address pays that application and calls it, as in
+  Vault); opt in to `assetId`; transfer `amount` of `assetId` from this application's own holding to
+  `to`; or log the signal. If the action fails, such as a payment above the balance or a receiver not
+  opted in, the whole call fails and the mark is undone: the motion can be executed later, once
+  the cause is put right. Anyone may execute; they pay the inner transaction's fee.
+
+**Found, as design rather than compile:**
+
+- **A motion never expires and cannot be withdrawn**, and an aye cannot be taken back. A motion
+  short of its threshold stays open to ayes for good; a carried motion can be executed by anyone at
+  any later time, when the circumstances that carried it may have changed. Keep the delay above 0
+  where that matters, execute what carries, and treat an open motion as a standing offer.
+- **Seats are fixed for good.** If enough seat keys are lost that fewer than `NEEDS` remain, nothing
+  in the account can move again. 3:3 locks on the loss of a single key.
+- **Time is the previous block's timestamp**, which a block proposer sets within the network's
+  bounds; a delay is approximate, to the second.
+
+Not measured: the constructor's opcode cost at 13 and 100 seats.
 
 ## What would change this
 
