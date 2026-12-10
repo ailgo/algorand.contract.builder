@@ -1,5 +1,6 @@
 // algorand.contract.builder: compose (block mode) or write (advanced mode) a contract for Algorand,
 // compile it on this machine, deploy it with your own wallet, then call it.
+import { readCeiling } from '../shared/ceiling.ts';
 import './skin.css';
 import './extra.css';
 import { NETWORKS, type NetworkId } from '../shared/networks.ts';
@@ -15,7 +16,7 @@ import { interactPanel } from './panels/interact.ts';
 import { openVerify, proofsPanel } from './panels/proofs.ts';
 import { txnsPanel } from './panels/txns.ts';
 import { clearHistory, decodeShare, encodeShare, loadHistory, loadWork, pushHistory, saveWork, type Work } from './store.ts';
-import { $, S, closeDialog, copy, editorHook, input, kv, mainnet, currentSource, download, fileName, h, kind, log, message, openDialog, opts, optsKey, regenerate, setDraw, short, title, wallet, work, type Panel } from './ui.ts';
+import { $, S, ceiling, closeDialog, copy, editorHook, input, kv, mainnet, currentSource, download, fileName, h, kind, log, message, openDialog, opts, optsKey, regenerate, setDraw, short, title, wallet, work, type Panel } from './ui.ts';
 import { SOL_DEFAULTS, TS_DEFAULTS, readSolFlags, readTsFlags } from '../shared/flags.ts';
 
 const editor = createEditor($('editor'), (text) => {
@@ -98,10 +99,21 @@ function agreeToMainnet(): Promise<boolean> {
     openDialog('MainNet', h('div', { class: 'dlg-body' },
       a ? kv('Account', a) : null, kv('Balance on MainNet', bal),
       ...boxes.map((b) => h('label', { class: 'check', style: 'margin:8px 0' }, b.box, b.t)),
+      kv('Ceiling per send', `${algos(ceiling.get())} Algos, payments and fees together; no close-out, no rekey. Raise it under Network.`),
       h('p', { class: 'help' }, 'Asked once in this session. Every send still shows what it will do and waits for you.'),
       h('div', { class: 'row', style: 'margin-top:12px' }, go, h('button', { class: 'btn', type: 'button', onclick: () => finish(false) }, 'Stay off MainNet'))));
     $('dialog').addEventListener('close', () => finish(false), { once: true });
   });
+}
+/** The MainNet ceiling: what one send may take from the signing account. Raised or lowered by hand, here only. */
+function ceilingBlock(): HTMLElement {
+  const f = input('Ceiling per send', { value: algos(ceiling.get()), meta: 'Algos', help: 'The most one MainNet send may take from the signing account, payments and fees together. A close-out or a rekey is always refused here. Kept in this browser.' });
+  const save = (): void => {
+    try { const v = readCeiling(f.input.value); ceiling.set(v); log('info', `MainNet ceiling: ${algos(v)} Algos per send.`); }
+    catch (e) { log('error', message(e)); }
+  };
+  return h('details', { class: 'group' }, h('summary', {}, `Ceiling per send · ${algos(ceiling.get())} Algos`), f.el,
+    h('button', { class: 'btn small', type: 'button', onclick: save }, 'Set the ceiling'));
 }
 function openNetworks(): void {
   const cur = wallet.activeNetwork();
@@ -143,6 +155,7 @@ function openNetworks(): void {
         h('span', { class: 'name' }, NETWORKS[id].label), h('span', { class: 'meta mono' }, hostOf(nodeOf(id).url)),
         id === 'localnet' ? localBadge : h('span', { class: 'meta' }, id === 'testnet' ? 'free test Algos, nothing at stake' : 'real funds')))),
       h('p', { class: 'help', style: 'margin-top:10px' }, 'TestNet Algos are free from a dispenser: bank.testnet.algorand.network or lora.algokit.io/testnet/fund.')),
+    cur === 'mainnet' ? ceilingBlock() : null,
     h('details', { class: 'group' }, h('summary', {}, `Your own node for ${NETWORKS[cur].label}`), url.el, token.el,
       h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => void useNode(false) }, 'Use this node'), own ? h('button', { class: 'btn small', type: 'button', onclick: () => void useNode(true) }, 'Back to the public nodes') : null))), true);
 }

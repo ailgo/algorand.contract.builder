@@ -1,9 +1,10 @@
 // One way to send anything: simulate it, say what it will do, ask again on MainNet, then sign.
+import { outflow, overCeiling } from '../../shared/ceiling.ts';
 import { algos } from '../../shared/limits.ts';
 import { refCount } from '../../shared/plan.ts';
 import { prepare, send, type Builder, type Prepared, type Sent } from '../chain/send.ts';
 import { recordTx } from '../store.ts';
-import { S, closeDialog, explorer, h, log, mainnet, message, net, openDialog, renderPanel, wallet } from '../ui.ts';
+import { S, ceiling, closeDialog, explorer, h, log, mainnet, message, net, openDialog, renderPanel, wallet } from '../ui.ts';
 
 export type ActOptions = {
   what: string;
@@ -68,6 +69,13 @@ export async function act(build: Builder, o: ActOptions): Promise<(Sent & { prep
     if (network === 'mainnet') {
       // The standing agreement first (once a session), then this send, with what is particular to it.
       if (!(await mainnet.ask())) { failure = { phase, message: 'MainNet was not agreed to.' }; log('info', `${o.what}: not sent. MainNet was not agreed to.`); return null; }
+      const signer = wallet.account();
+      const over = signer ? overCeiling(outflow(p.txns, signer), ceiling.get()) : null;
+      if (over) {
+        failure = { phase, message: `Over the MainNet ceiling: ${over}.` };
+        log('error', `${o.what}: not sent. ${failure.message} Raise the ceiling under Network if this is meant.`);
+        return null;
+      }
       const ok = await confirmMainnet(o.what, o.mainnet?.length ? o.mainnet : ['Send this on MainNet.'], summarize(p));
       if (!ok) { failure = { phase, message: 'Cancelled before it was sent.' }; log('info', `${o.what}: not sent.`); return null; }
     }

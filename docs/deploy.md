@@ -90,8 +90,14 @@ is pre-release and unaudited; an application compiled from Solidity can never be
 It names the account and its balance. A banner stays up while MainNet is chosen, and every send still
 shows what it will do and waits for you.
 
+On MainNet a send may take at most a ceiling from the signing account, payments and fees together:
+5 Algos to start, raised or lowered under **Network → Ceiling per send**, kept in this browser. A
+close-out or a rekey of the signing account is always refused there. The ceiling bounds what the
+wallet's account sends; what a contract account spends under its own program is bounded by that
+program.
+
 From the command line, MainNet needs `ALGORAND_DEPLOY_MAINNET=true` and
-`--i-accept-unaudited-compiler`.
+`--i-accept-unaudited-compiler`, and a deploy may send at most `ACB_MAINNET_CEILING` Algos (default 5).
 
 ## Where a refusal happened
 

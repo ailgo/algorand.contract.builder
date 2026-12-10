@@ -50,6 +50,7 @@ Node 24 runs it as it is; nothing is built first.
 | `ALGORAND_NETWORK` | The network when `--network` is not given. Default `testnet` |
 | `ALGORAND_DEPLOYER_MNEMONIC` | The 25 words of the account that signs `deploy` and `lsig sign`. Read only by those two commands; never written anywhere |
 | `ALGORAND_DEPLOY_MAINNET` | Must be `true` for anything to be signed for MainNet |
+| `ACB_MAINNET_CEILING` | The most a MainNet `deploy` may send from the signing account, funding and fees together, in Algos. Default 5 |
 | `ACB_PUYA_SOL`, `ACB_PUYA`, `ACB_PUYA_TS` | Use a compiler other than the pinned build. `doctor` then reports it as not pinned, and proofs made with it say so |
 | `ACB_TIMEOUT_MS` | How long one compile may take. Default 180000 |
 | `ACB_KEEP` | Keep the scratch directory of each compile under `.acb/work`, to read what the compiler wrote |

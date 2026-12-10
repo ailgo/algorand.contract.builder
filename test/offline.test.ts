@@ -262,3 +262,19 @@ test('where: a failure counter becomes a function or method and a TEAL line', as
   assert.equal(sayWhere({ line: 12, text: 'assert // too big', fn: 'A.helper(x: uint64)', method: null, message: 'too big' }), 'in helper(x: uint64), TEAL line 12: assert // too big');
   assert.equal(sayWhere({ line: 5, text: 'txn ApplicationID', fn: 'A.approval_program()', method: null, message: null }), "in the program's entry, TEAL line 5: txn ApplicationID");
 });
+
+test('ceiling: a MainNet send is held to what it takes from the signing account', async () => {
+  const { CEILING_DEFAULT, outflow, overCeiling, readCeiling } = await import('../shared/ceiling.ts');
+  const me = algosdk.generateAccount().addr.toString();
+  const other = algosdk.generateAccount().addr.toString();
+  const sp = { fee: 1000n, minFee: 1000n, firstValid: 1n, lastValid: 1000n, genesisID: 'mainnet-v1.0', genesisHash: new Uint8Array(32), flatFee: true };
+  const pay = (from: string, amount: number, extra: Record<string, unknown> = {}): algosdk.Transaction => algosdk.makePaymentTxnWithSuggestedParamsFromObject({ sender: from, receiver: other, amount, suggestedParams: sp, ...extra });
+  assert.equal(overCeiling(outflow([pay(me, 4_000_000)], me), CEILING_DEFAULT), null);
+  assert.match(overCeiling(outflow([pay(me, 3_000_000), pay(me, 2_000_000)], me), CEILING_DEFAULT)!, /takes 5002000 microAlgos/);
+  assert.equal(overCeiling(outflow([pay(other, 90_000_000), pay(me, 1)], me), CEILING_DEFAULT), null, 'another sender is not counted');
+  assert.match(overCeiling(outflow([pay(me, 1, { closeRemainderTo: other })], me), CEILING_DEFAULT)!, /closes/);
+  assert.match(overCeiling(outflow([pay(me, 1, { rekeyTo: other })], me), CEILING_DEFAULT)!, /rekeys/);
+  assert.equal(readCeiling('12.5'), 12_500_000n);
+  assert.throws(() => readCeiling('0'), /more than 0/);
+  assert.throws(() => readCeiling('1e3'), /amount of Algos/);
+});

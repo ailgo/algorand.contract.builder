@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // acb: the same compile, proof and plan as the page, from a terminal.
+import { CEILING_DEFAULT, readCeiling } from '../shared/ceiling.ts';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -36,7 +37,7 @@ Compiler options (Solidity): --optimization-level 0|1|2  --revert-strings defaul
 Compiler options (Algorand TypeScript): --optimization-level 0|1|2
 Network: --network localnet|testnet|mainnet, or ALGORAND_NETWORK (default testnet).
 Signing: ALGORAND_DEPLOYER_MNEMONIC. MainNet also needs ALGORAND_DEPLOY_MAINNET=true and
-  --i-accept-unaudited-compiler.
+  --i-accept-unaudited-compiler; a deploy may send at most ACB_MAINNET_CEILING Algos (default 5).
 Reference: docs/acb.md`;
 
 class Usage extends Error {}
@@ -231,6 +232,11 @@ async function main(argv: string[]): Promise<number> {
     const mbr = BigInt(creatorMbr(art.extraPages, art.schema.globalInts, art.schema.globalBytes));
     const need = mbr + fund + maxFee + 2000n;
     const bal = await balance(net, sender);
+    if (net === 'mainnet') {
+      const limit = process.env.ACB_MAINNET_CEILING ? readCeiling(process.env.ACB_MAINNET_CEILING) : CEILING_DEFAULT;
+      const out = fund + maxFee + 2000n;
+      if (out > limit) stop(5, `this sends ${algos(out)} Algos from ${sender.slice(0, 6)}… (funding and fees); the MainNet ceiling is ${algos(limit)}`, 'Set ACB_MAINNET_CEILING to a higher amount of Algos if this is meant.');
+    }
     if (bal.spendable < need) stop(5, `${sender.slice(0, 6)}… can spend ${algos(bal.spendable)} Algos; this needs about ${algos(need)}: ${algos(mbr)} locked for the application + ${algos(fund)} to fund its account + fees`, net === 'testnet' ? 'TestNet Algos are free: bank.testnet.algorand.network.' : 'Fund the account.');
     stage(5, `${sender.slice(0, 6)}…${sender.slice(-4)} · ${algos(bal.spendable)} Algos to spend · needs about ${algos(need)}`);
     const create = appCreate({ sender, artifact: art, sp: withFee(sp, minFeeOf(sp)) });

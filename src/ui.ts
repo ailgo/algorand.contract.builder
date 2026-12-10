@@ -1,4 +1,5 @@
 // What every panel shares: the DOM helper, the output log, and the state of the work.
+import { CEILING_DEFAULT } from '../shared/ceiling.ts';
 import type { NetworkId } from '../shared/networks.ts';
 import { NETWORKS } from '../shared/networks.ts';
 import { SOL_DEFAULTS, TS_DEFAULTS, type SolFlags, type TsFlags } from '../shared/flags.ts';
@@ -147,6 +148,12 @@ export const net = (): NetworkId => wallet.activeNetwork();
 /** Set by the frame: moves the code pane to a line. */
 export const editorHook = { goto: (_line: number): void => undefined };
 /** MainNet is agreed to once per session; the frame owns the dialog that asks. */
+const CEILING_KEY = 'algorand.contract.builder:mainnet-ceiling:v1';
+/** The most one MainNet send may take from the signing account, in microAlgos. Kept in this browser. */
+export const ceiling = {
+  get(): bigint { try { const v = localStorage.getItem(CEILING_KEY); return v && /^\d+$/.test(v) ? BigInt(v) : CEILING_DEFAULT; } catch { return CEILING_DEFAULT; } },
+  set(v: bigint): void { try { localStorage.setItem(CEILING_KEY, v.toString()); } catch { /* private window */ } },
+};
 export const mainnet = { agreed: false, ask: (): Promise<boolean> => Promise.resolve(false) };
 export { wallet };
 
