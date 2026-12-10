@@ -7,34 +7,95 @@ import { toBase64 } from '../../shared/hash.ts';
 
 const clients = new Map<string, algosdk.Algodv2>();
 const which: Partial<Record<NetworkId, number>> = {};
+
+// A node of the participant's own, per network, kept in this browser. It is used in place of the
+// public ones and is held to the same genesis check.
+export type Node = { url: string; token: string };
+const NODES = 'algorand.contract.builder:nodes:v1';
+let custom: Partial<Record<NetworkId, Node>> = (() => { try { return JSON.parse(localStorage.getItem(NODES) ?? '{}') as Partial<Record<NetworkId, Node>>; } catch { return {}; } })();
+export const customNode = (net: NetworkId): Node | null => custom[net] ?? null;
+export function setCustomNode(net: NetworkId, node: Node | null): void {
+  if (node) {
+    let u: URL;
+    try { u = new URL(node.url); } catch { throw new Error('A node address looks like https://host or http://localhost:4001.'); }
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname))) throw new Error('A node is reached over https, or over http on this machine.');
+    custom = { ...custom, [net]: { url: node.url.replace(/\/+$/, ''), token: node.token } };
+  } else { custom = { ...custom }; delete custom[net]; }
+  which[net] = 0;
+  try { localStorage.setItem(NODES, JSON.stringify(custom)); } catch { /* not kept */ }
+  statuses.delete(net);
+}
+/** The nodes for a network, in the order they are tried. */
+export const nodesOf = (net: NetworkId): Node[] => (custom[net] ? [custom[net]!] : NETWORKS[net].algod);
+export const nodeOf = (net: NetworkId): Node => nodesOf(net)[(which[net] ?? 0) % nodesOf(net).length];
 export function algod(net: NetworkId): algosdk.Algodv2 {
-  const e = NETWORKS[net].algod[which[net] ?? 0];
-  let c = clients.get(e.url);
-  if (!c) { c = new algosdk.Algodv2(e.token, e.url, ''); clients.set(e.url, c); }
+  const e = nodeOf(net);
+  const key = `${e.url}\n${e.token}`;
+  let c = clients.get(key);
+  if (!c) { c = new algosdk.Algodv2(e.token, e.url, ''); clients.set(key, c); }
   return c;
 }
-/** Tries the next public endpoint of the network, if it has one. */
-function failover(net: NetworkId): boolean {
-  const n = NETWORKS[net].algod.length;
-  if (n < 2) return false;
-  which[net] = ((which[net] ?? 0) + 1) % n;
-  return true;
+
+/** What is known of the connection to a network: who answered last, and what they said. */
+export type NetStatus = { net: NetworkId; node: string; round: bigint | null; at: number; ok: boolean; error: string; movedFrom: string };
+const statuses = new Map<NetworkId, NetStatus>();
+const watchers = new Set<(s: NetStatus) => void>();
+export const onStatus = (f: (s: NetStatus) => void): void => { watchers.add(f); };
+export const statusOf = (net: NetworkId): NetStatus | null => statuses.get(net) ?? null;
+function note(net: NetworkId, patch: Partial<NetStatus>): NetStatus {
+  const prev = statuses.get(net);
+  const s: NetStatus = { net, node: nodeOf(net).url, round: prev?.round ?? null, at: Date.now(), ok: true, error: '', movedFrom: prev?.movedFrom ?? '', ...patch };
+  statuses.set(net, s);
+  for (const w of watchers) w(s);
+  return s;
 }
+const host = (url: string): string => { try { return new URL(url).host; } catch { return url; } };
+const unreachable = (e: unknown): boolean => {
+  const status = (e as { status?: number; response?: { status?: number } }).status ?? (e as { response?: { status?: number } }).response?.status;
+  // A refusal from the node is an answer. Only a node that cannot be reached is worth a second try.
+  return status === undefined || status >= 500;
+};
 async function withFailover<T>(net: NetworkId, f: (c: algosdk.Algodv2) => Promise<T>): Promise<T> {
+  const nodes = nodesOf(net);
+  const first = nodeOf(net).url;
   try { return await f(algod(net)); } catch (e) {
-    const status = (e as { status?: number; response?: { status?: number } }).status ?? (e as { response?: { status?: number } }).response?.status;
-    // A refusal from the node is an answer. Only a node that cannot be reached is worth a second try.
-    if (status !== undefined && status < 500) throw e;
-    if (!failover(net)) throw e;
-    return f(algod(net));
+    if (!unreachable(e)) throw e;
+    if (nodes.length < 2) { note(net, { ok: false, error: `${host(first)} cannot be reached.` }); throw new Error(`${NETWORKS[net].label} cannot be reached: ${host(first)} did not answer. Check the connection.`); }
+    which[net] = ((which[net] ?? 0) + 1) % nodes.length;
+    try {
+      const r = await f(algod(net));
+      note(net, { movedFrom: host(first) });
+      return r;
+    } catch (e2) {
+      if (!unreachable(e2)) throw e2;
+      note(net, { ok: false, error: `Neither ${host(first)} nor ${host(nodeOf(net).url)} can be reached.` });
+      throw new Error(`${NETWORKS[net].label} cannot be reached: neither ${host(first)} nor ${host(nodeOf(net).url)} answered. Check the connection.`);
+    }
   }
 }
 
 export async function params(net: NetworkId): Promise<algosdk.SuggestedParams> {
   const sp = await withFailover(net, (c) => c.getTransactionParams().do());
   const want = NETWORKS[net].genesisHash;
-  if (want && toBase64(sp.genesisHash!) !== want) throw new Error(`The node answering for ${NETWORKS[net].label} is on another network.`);
+  if (want && toBase64(sp.genesisHash!) !== want) {
+    const error = `${host(nodeOf(net).url)} answers for another network (${sp.genesisID ?? 'unnamed'}), not ${NETWORKS[net].label}.`;
+    note(net, { ok: false, error });
+    throw new Error(`${error} Nothing is sent through it.`);
+  }
+  note(net, { round: BigInt(sp.firstValid), ok: true, error: '' });
   return sp;
+}
+/** Asks the network where it is. Never throws: the answer, good or bad, is the status. */
+export async function refresh(net: NetworkId): Promise<NetStatus> {
+  try { await params(net); } catch (e) { if (statusOf(net)?.ok !== false) note(net, { ok: false, error: (e as Error).message }); }
+  return statusOf(net)!;
+}
+/** Seconds a round takes, near enough to tell a participant what day a round falls on. */
+export const ROUND_SECONDS = 2.8;
+export function roundDate(net: NetworkId, round: bigint): Date | null {
+  const s = statusOf(net);
+  if (!s?.round) return null;
+  return new Date(s.at + Number(round - s.round) * ROUND_SECONDS * 1000);
 }
 
 export type Balance = { amount: bigint; min: bigint; spendable: bigint };

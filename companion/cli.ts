@@ -9,10 +9,10 @@ import { readSolFlags, flagsForMode } from '../shared/flags.ts';
 import { fromBase64, toBase64 } from '../shared/hash.ts';
 import { APP_LIMIT, LSIG_LIMIT, algos, creatorMbr, microAlgos, solAppFunding } from '../shared/limits.ts';
 import { DEFAULT_NETWORK, NETWORKS, isNetworkId, type NetworkId } from '../shared/networks.ts';
-import { appCreate, describe, group, lsigAddress, methodCall, minFeeOf, noResources, withFee } from '../shared/plan.ts';
+import { appCreate, describe, group, lsigAddress, methodCall, minFeeOf, noResources, payment, withFee } from '../shared/plan.ts';
 import { checkLive, checkProof, isProof, makeProof } from '../shared/proof.ts';
 import type { AppArtifact, Arc56Method, Artifact, CompileRequest, CompileResult, ModeId } from '../shared/types.ts';
-import { confirmed, explain, liveApp, params, simulate, algod } from '../src/chain/algod.ts';
+import { balance, confirmed, explain, liveApp, params, simulate, algod } from '../src/chain/algod.ts';
 import { compileSol } from './compile-sol.ts';
 import { compileTs } from './compile-ts.ts';
 import { ROOT, health } from './toolchain.ts';
@@ -209,32 +209,57 @@ async function main(argv: string[]): Promise<number> {
   }
 
   if (cmd === 'deploy') {
+    // The stages the page's Deploy view shows, in the same order and the same words.
+    const STAGES = ['Settings valid', 'Compiled', 'Within the limits', 'Network reachable', 'Account connected and funded', 'Create simulated', 'Created', 'Constructor simulated', 'Funded and constructed', 'Verified live'];
+    const stage = (n: number, note: string, ok = true): void => console.log(`${ok ? '✓' : '✕'} ${String(n).padStart(2)}/10  ${STAGES[n - 1]}${note ? `  ·  ${note}` : ''}`);
+    const stop = (n: number, note: string, fix = ''): never => { stage(n, note, false); throw new Error(`Stopped at stage ${n}: ${STAGES[n - 1]}.${fix ? ` ${fix}` : ''}`); };
+    if (art.compiler !== 'puya-sol') throw new Error('acb deploy handles applications compiled from Solidity. Deploy a native application from the page.');
+    stage(1, basename(file));
+    stage(2, `${r.toolchain?.compiler} ${r.toolchain?.version.slice(0, 8)} · ${(r.ms / 1000).toFixed(1)}s`);
+    stage(3, `${art.totalSize} of ${APP_LIMIT} bytes · ${art.extraPages} extra page${art.extraPages === 1 ? '' : 's'}`);
     const acct = signer(net, a);
     const sender = acct.addr.toString();
-    const ctor = art.compiler === 'puya-sol' ? ctorArgs(a, art) : null;
-    if (art.compiler !== 'puya-sol') throw new Error('acb deploy handles applications compiled from Solidity. Deploy a native application from the page.');
+    const ctor = ctorArgs(a, art);
     const fund = microAlgos(one(a, 'fund') ?? algos(solAppFunding(1)));
-    const sp = await params(net);
+    const maxFee = microAlgos(one(a, 'max-fee') ?? '0.02');
+    let sp: algosdk.SuggestedParams;
+    try { sp = await params(net); } catch (e) { return stop(4, (e as Error).message, 'Check the connection.'); }
+    stage(4, `${NETWORKS[net].label} · round ${sp.firstValid}`);
+    const mbr = BigInt(creatorMbr(art.extraPages, art.schema.globalInts, art.schema.globalBytes));
+    const need = mbr + fund + maxFee + 2000n;
+    const bal = await balance(net, sender);
+    if (bal.spendable < need) stop(5, `${sender.slice(0, 6)}… can spend ${algos(bal.spendable)} Algos; this needs about ${algos(need)}: ${algos(mbr)} locked for the application + ${algos(fund)} to fund its account + fees`, net === 'testnet' ? 'TestNet Algos are free: bank.testnet.algorand.network.' : 'Fund the account.');
+    stage(5, `${sender.slice(0, 6)}…${sender.slice(-4)} · ${algos(bal.spendable)} Algos to spend · needs about ${algos(need)}`);
     const create = appCreate({ sender, artifact: art, sp: withFee(sp, minFeeOf(sp)) });
     const s1 = await simulate(net, [create]);
-    if (!s1.ok) throw new Error(`The create was refused in simulation: ${explain(s1.failure)}`);
-    if (one(a, 'dry-run')) { console.log('Dry run: the create passes simulation. Nothing was sent.'); return 0; }
-    const made = await sendSigned(net, [create], acct);
-    if (!made.appId) throw new Error('The create was confirmed and reported no application id.');
-    console.log(`${art.name} is application ${made.appId} on ${NETWORKS[net].label}, at ${algosdk.getApplicationAddress(made.appId).toString()}.`);
+    if (!s1.ok) stop(6, explain(s1.failure), 'Nothing was sent.');
+    stage(6, `accepted · fee ${algos(create.fee)} Algos · ${algos(mbr)} Algos stay locked in your account`);
+    if (one(a, 'dry-run')) { console.log('Dry run: stopped before anything was signed or sent.'); return 0; }
+    let made: { appId?: bigint; round: bigint };
+    try { made = await sendSigned(net, [create], acct); } catch (e) { return stop(7, (e as Error).message, 'Nothing was created.'); }
+    if (!made.appId) return stop(7, 'confirmed, and no application id was reported');
+    const appId = made.appId;
+    stage(7, `application ${appId} · ${algosdk.getApplicationAddress(appId).toString()}`);
+    const again = `Application ${appId} exists and is waiting. Open it in the page's Call view to send this step again.`;
+    const sp2 = await params(net);
+    const build = (fee: bigint, resources = noResources()): algosdk.Transaction[] => group(ctor
+      ? methodCall({ sender, appId, method: ctor.method, args: ctor.args, sp: withFee(sp2, fee), resources, fund })
+      : [payment({ sender, receiver: algosdk.getApplicationAddress(appId).toString(), amount: fund, sp: withFee(sp2, fee) })]);
+    let txns: algosdk.Transaction[];
     if (ctor) {
-      const maxFee = microAlgos(one(a, 'max-fee') ?? '0.02');
-      const sp2 = await params(net);
-      const probe = group(methodCall({ sender, appId: made.appId, method: ctor.method, args: ctor.args, sp: withFee(sp2, maxFee), resources: noResources(), fund }));
-      const first = await simulate(net, probe, { discover: true, selfApp: made.appId });
-      if (!first.ok) throw new Error(`Application ${made.appId} exists, and its constructor was refused in simulation: ${explain(first.failure)}\nRun the constructor again from the page (Call → open application ${made.appId}), with more funding if that is what it asked for.`);
+      const first = await simulate(net, build(maxFee), { discover: true, selfApp: appId });
+      if (!first.ok) stop(8, explain(first.failure), again);
       const fee = minFeeOf(sp2) * BigInt(1 + first.txns.reduce((n, t) => n + t.inner, 0));
-      const txns = group(methodCall({ sender, appId: made.appId, method: ctor.method, args: ctor.args, sp: withFee(sp2, fee), resources: first.resources, fund }));
-      const second = await simulate(net, txns, { selfApp: made.appId });
-      if (!second.ok) throw new Error(`The constructor was refused in simulation: ${explain(second.failure)}`);
-      const done = await sendSigned(net, txns, acct);
-      console.log(`Funded with ${algos(fund)} Algos and constructed in round ${done.round}.`);
-    }
+      if (fee > maxFee) stop(8, `needs a fee of ${fee} microAlgos; the highest allowed is ${maxFee}`, `Raise --max-fee. ${again}`);
+      txns = build(fee, first.resources);
+      const second = await simulate(net, txns, { selfApp: appId });
+      if (!second.ok) stop(8, explain(second.failure), again);
+      stage(8, `accepted · names ${first.resources.boxes.length} box${first.resources.boxes.length === 1 ? '' : 'es'} · fee ${algos(fee)} Algos`);
+    } else { txns = build(minFeeOf(sp2)); stage(8, 'no constructor: the account is funded'); }
+    try { const done = await sendSigned(net, txns, acct); stage(9, `${algos(fund)} Algos · round ${done.round}`); } catch (e) { return stop(9, (e as Error).message, again); }
+    const live = checkLive(art, await liveApp(net, appId));
+    if (!live.ok) stop(10, live.note);
+    stage(10, `application ${appId} holds exactly the programs compiled here`);
     return 0;
   }
   throw new Usage(`Unknown command "${cmd}".`);

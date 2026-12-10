@@ -12,6 +12,7 @@ Early. What has and has not been run by its authors (Ubuntu 24.04, g++ 13.3, puy
 
 - **Run:** `npm run toolchain` end to end. Every built-in kind compiles, within the size limits, from the page and from `acb`; so does every Consensus ratio from 1:1 to 51:100 (about 3 KB each). Two compiles of one source give the same bytes. The 13 proofs in `public/proofs` prove again from their sources (`npm run proofs:check`).
 - **Run against TestNet, by simulation only:** the create of an application compiled from Solidity and of a native one; `acb verify` against a live application; and the recurring payment logic signature, which approves its one payment and refuses nine near-misses (another receiver, a larger amount, a shorter validity, another lease, a close-out, a rekey and so on: `ACB_NET_TESTS=1 npm test`).
+- **Wallets:** Parsec's adapter is tested against a stand-in for its socket and has not met a real Parsec; Pera has not been connected by hand.
 - **Not yet run: any signed transaction.** Deploys, calls, asset actions and wallet signing are built, and simulated where a simulation is possible. The second step of a Solidity deploy (fund, then `__postInit`) cannot be simulated before the application exists, so its first real run is yours. Use TestNet.
 - The opcode cost of the Consensus constructor at 13 and 100 seats has not been measured.
 - It uses algosdk alone; algokit-utils is not a dependency.
@@ -74,6 +75,8 @@ Between the two, the application exists and refuses every call but `__postInit` 
 
 Each step is simulated before it is signed. The simulation supplies the box references and the fee.
 
+Deploy shows this as a ladder of ten stages, from "settings valid" to "verified live". **Compile and prepare** runs the first six without a signature: compile, limits, network, account and funds, and a simulation of the create. A stage that fails says why and what to do; a compiler message jumps to its line. Change the source and it compiles again by itself. A deploy that stopped half way is picked up after a reload. `acb deploy` prints the same stages.
+
 ## Proofs
 
 A proof is a JSON file that pins the sources, the compiler options, the compiler (commits and binary hash) and the SHA-256 of every program. **Prove** compiles the sources again on your machine and compares. **Verify live** fetches a deployed application's programs from the network and compares them byte for byte.
@@ -82,7 +85,9 @@ A proof says the bytes come from the source. It does not say the source is right
 
 ## Networks and wallets
 
-TestNet by default; LocalNet (with KMD) and MainNet are in the list. Wallets: Pera, Defly, Lute. Nodes: AlgoNode, then Nodely. The network's genesis hash is checked before anything is sent.
+TestNet by default; LocalNet (with KMD) and MainNet are in the list. Wallets: Parsec, Pera, Defly, Lute. Nodes: AlgoNode, then Nodely, or one of your own. The network button shows the node in use and the round it is at; the network's genesis hash is checked on connect and before anything is sent. MainNet asks for agreement once a session and keeps a banner up while it is chosen.
+
+Parsec is reached over Parsec Connect, a socket it opens on this machine while unlocked; `docs/parsec.md` says what it offers. The page asks Parsec which network it is on and stops when the two differ.
 
 Browser wallets do not sign programs, so a delegated logic signature is signed outside the page — `acb lsig sign program.bin --out program.lsig` — and imported.
 

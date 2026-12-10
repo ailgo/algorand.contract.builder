@@ -3,7 +3,7 @@ import type { NetworkId } from '../shared/networks.ts';
 import { NETWORKS } from '../shared/networks.ts';
 import { SOL_DEFAULTS, TS_DEFAULTS, type SolFlags, type TsFlags } from '../shared/flags.ts';
 import type { Proof } from '../shared/proof.ts';
-import type { Arc56, Artifact, CompileResult, Health, ModeId } from '../shared/types.ts';
+import type { Arc56, Artifact, CompileResult, Diagnostic, Health, ModeId } from '../shared/types.ts';
 import { showValue } from '../shared/arc4args.ts';
 import { MODES, type Mode } from './modes.ts';
 import { defaultsOf, print, type Kind, type Opts } from './kinds.ts';
@@ -89,6 +89,8 @@ export const S = {
   ts: structuredClone(TS_DEFAULTS) as TsFlags,
   compiled: null as Compiled | null,
   compiling: false,
+  /** What the last compile said, and of which source: kept when it failed, so Deploy can show why. */
+  said: null as { source: string; flagsKey: string; diagnostics: Diagnostic[]; ms: number } | null,
   picked: '',
   health: null as Health | null,
   healthError: '',
@@ -142,6 +144,10 @@ export const renderTools = (): void => draw.tools();
 export const persist = (): void => draw.persist();
 
 export const net = (): NetworkId => wallet.activeNetwork();
+/** Set by the frame: moves the code pane to a line. */
+export const editorHook = { goto: (_line: number): void => undefined };
+/** MainNet is agreed to once per session; the frame owns the dialog that asks. */
+export const mainnet = { agreed: false, ask: (): Promise<boolean> => Promise.resolve(false) };
 export { wallet };
 
 /** A labelled text input. */

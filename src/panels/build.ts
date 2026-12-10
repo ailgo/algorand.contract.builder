@@ -1,4 +1,6 @@
 // Build: the form (or the free editor), the compiler's options, and Compile.
+import { NETWORKS } from '../../shared/networks.ts';
+import { ROUND_SECONDS, roundDate, statusOf } from '../chain/algod.ts';
 import { DIVERGENCES, SOL_DEFAULTS, flagsForMode, type SolFlags } from '../../shared/flags.ts';
 import { lintLsig } from '../../shared/lint.ts';
 import { checkProof } from '../../shared/proof.ts';
@@ -7,7 +9,7 @@ import { compileSol, compileTs } from '../companion.ts';
 import { getOpt, setOpt, type Field, type Opts } from '../kinds.ts';
 import { isLsig } from '../modes.ts';
 import { pushHistory } from '../store.ts';
-import { S, currentSource, fileName, flags, flagsKey, h, kind, log, message, opts, persist, regenerate, renderAll, renderPanel, renderTools, title, work, $ } from '../ui.ts';
+import { S, currentSource, fileName, flags, flagsKey, h, kind, log, message, opts, persist, regenerate, renderAll, renderPanel, renderTools, title, work, $  , net } from '../ui.ts';
 import { asaPanel } from './asa.ts';
 
 function remember(): void {
@@ -33,11 +35,27 @@ function fieldRow(f: Field, o: Opts, errEls: Map<string, HTMLElement>): HTMLElem
       h('select', { id, onchange: (e: Event) => change(choices[(e.target as HTMLSelectElement).selectedIndex][1]) },
         ...choices.map(([label], i) => h('option', { selected: i === at }, label))), help, err);
   }
+  // A field that takes a round says where the network is now and what day the round falls on.
+  const clock = /round$/i.test(f.key) ? h('div', { class: 'help mono' }) : null;
+  const tell = (v: string): void => {
+    if (!clock) return;
+    const now = statusOf(net())?.round;
+    if (!now) { clock.textContent = `${NETWORKS[net()].label}'s current round is not known yet.`; return; }
+    let text = `${NETWORKS[net()].label} is at round ${now}.`;
+    if (/^\d+$/.test(v.trim())) {
+      const r = BigInt(v.trim());
+      const when = roundDate(net(), r);
+      text += r <= now ? ' That round has passed: a program ending there approves nothing.' : when ? ` Round ${r} is around ${when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}, at ${ROUND_SECONDS} seconds a round.` : '';
+    }
+    clock.textContent = text;
+    clock.classList.toggle('warn', /has passed/.test(text));
+  };
+  tell(value === undefined || value === null ? '' : String(value));
   return h('div', { class: 'field' }, h('label', { for: id }, f.label),
     h('input', {
       type: 'text', id, value: value === undefined || value === null ? '' : String(value), inputmode: f.type === 'number' ? 'decimal' : undefined, spellcheck: false, autocomplete: 'off',
-      oninput: (e: Event) => change((e.target as HTMLInputElement).value),
-    }), help, err);
+      oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; change(v); tell(v); },
+    }), help, clock, err);
 }
 function paintErrors(errEls: Map<string, HTMLElement>): void {
   for (const [key, el] of errEls) {
@@ -176,17 +194,19 @@ export function compileRequest(): CompileRequest {
   return { sources: { [file]: currentSource() }, entry: file, flags: S.mode.compiler === 'puya-ts' ? flags() : { ...flagsForMode(S.mode.id, S.sol) } };
 }
 
-export async function runCompile(): Promise<void> {
-  if (S.compiling) return;
+export async function runCompile(o: { stay?: boolean; quiet?: boolean } = {}): Promise<boolean> {
+  if (S.compiling) return false;
   const source = currentSource();
-  if (!source.trim()) { log('error', 'Nothing to compile: the editor is empty.'); return; }
-  if (!S.advanced && Object.keys(S.errors).length) { log('error', 'Fix the highlighted options first; the source shown is the last valid one.'); return; }
+  if (!source.trim()) { log('error', 'Nothing to compile: the editor is empty.'); return false; }
+  if (!S.advanced && Object.keys(S.errors).length) { log('error', 'Fix the highlighted options first; the source shown is the last valid one.'); return false; }
   S.compiling = true; renderPanel();
-  log('info', `Compiling with ${S.mode.compiler}…`);
+  if (!o.quiet) log('info', `Compiling with ${S.mode.compiler}…`);
+  let ok = false;
   try {
     const req = compileRequest();
     const result = await (S.mode.compiler === 'puya-ts' ? compileTs(req) : compileSol(req));
-    for (const d of result.diagnostics) log(d.severity, d.message);
+    S.said = { source, flagsKey: flagsKey(), diagnostics: result.diagnostics, ms: result.ms };
+    for (const d of result.diagnostics) if (!o.quiet || d.severity === 'error') log(d.severity, d.message);
     if (!result.ok) {
       S.compiled = null;
       if (!result.diagnostics.some((d) => d.severity === 'error')) log('error', 'It compiled, and the file has no contract to deploy.');
@@ -207,12 +227,15 @@ export async function runCompile(): Promise<void> {
         if (!check.sameCompiler) log('warning', `${check.compilerNote} A difference below may be the compiler's, not yours.`);
         for (const p of check.programs) log(p.ok ? 'ok' : 'warning', p.ok ? `${p.contract} ${p.file}: unchanged, ${p.sha256}.` : `${p.contract} ${p.file}: changed. It is ${p.got ?? 'missing'}, not the pinned ${p.sha256}. This is now your program.`);
       }
-      S.panel = 'deploy';
+      ok = true;
+      if (!o.stay) S.panel = 'deploy';
     }
   } catch (e) {
     S.compiled = null;
+    S.said = { source, flagsKey: flagsKey(), diagnostics: [{ severity: 'error', message: message(e) }], ms: 0 };
     log('error', message(e));
   }
   S.compiling = false;
   renderAll();
+  return ok;
 }

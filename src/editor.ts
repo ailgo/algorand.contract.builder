@@ -47,6 +47,8 @@ export type Editor = {
   set: (text: string) => void;
   setEditable: (on: boolean) => void;
   setLanguage: (l: Language) => void;
+  /** Selects a line, counted from 1, and brings it into view. */
+  goto: (line: number) => void;
   undo: () => boolean;
   canUndo: () => boolean;
 };
@@ -79,6 +81,12 @@ export function createEditor(parent: HTMLElement, onEdit: (text: string) => void
       view.dispatch({ effects: editable.reconfigure([EditorState.readOnly.of(!on), EditorView.editable.of(on)]) });
     },
     setLanguage(l) { if (l !== lang) { lang = l; view.dispatch({ effects: language.reconfigure(languages[l]) }); } },
+    goto(line) {
+      const n = Math.min(Math.max(1, line), view.state.doc.lines);
+      const at = view.state.doc.line(n);
+      view.dispatch({ selection: { anchor: at.from, head: at.to }, scrollIntoView: true });
+      view.focus();
+    },
     undo: () => cmUndo(view),
     canUndo: () => undoDepth(view.state) > 0,
   };

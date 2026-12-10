@@ -22,3 +22,34 @@ ul.err li, ul.help li { margin: 4px 0; }
 .kv { align-items: baseline; gap: 8px; }
 label.check span.help { display: inline; }
 input[type="file"] { max-width: 100%; margin: 6px 0; color: inherit; }
+
+/* network and wallet state */
+.dot.bad { background: #ff4d4f; }
+#chainBtn .meta { font-size: .72rem; color: var(--faint); margin-left: 6px; }
+.notice.main { background: rgba(255, 77, 79, .16); border-bottom-color: rgba(255, 77, 79, .55); color: #ffd6d6; font-weight: 600; }
+.item.wallet { align-items: flex-start; }
+.item.wallet.absent { opacity: .7; }
+.item[aria-current="true"] { border-color: var(--accent2); }
+
+/* the ladder */
+.ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rung { display: flex; gap: 9px; padding: 6px 8px; border-radius: 8px; border-left: 2px solid var(--border); }
+.rung .glyph { width: 16px; flex: none; text-align: center; font-family: var(--mono); color: var(--faint); }
+.rung-body { min-width: 0; flex: 1; }
+.rung-head { display: flex; align-items: baseline; gap: 7px; font-size: .84rem; }
+.rung-n { font-family: var(--mono); font-size: .7rem; color: var(--faint); }
+.rung-state { margin-left: auto; font-size: .64rem; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.rung-note, .rung-fix, .rung-line { font-size: .76rem; margin-top: 2px; overflow-wrap: anywhere; }
+.rung-note { color: var(--faint); font-family: var(--mono); }
+.rung-fix { color: #ffd2c2; }
+.rung-line { display: block; width: 100%; text-align: left; font-family: var(--mono); color: #ffb3a1; background: none; border: 0; padding: 2px 0; }
+button.rung-line { cursor: pointer; text-decoration: underline dotted; }
+button.rung-line:hover { color: #fff; }
+.rung.waiting { opacity: .55; }
+.rung.done { border-left-color: #2fbf8f; } .rung.done .glyph, .rung.done .rung-state { color: #7ee0c0; }
+.rung.running { border-left-color: var(--accent2); background: rgba(86, 204, 242, .08); } .rung.running .glyph { color: var(--accent2); }
+.rung.failed { border-left-color: #ff4d4f; background: rgba(255, 77, 79, .09); } .rung.failed .glyph, .rung.failed .rung-state { color: #ff8587; }
+.rung.stale { border-left-color: var(--warning); } .rung.stale .glyph, .rung.stale .rung-state { color: var(--warning); }
+.rung.done .rung-line { color: #e6c98a; }
+.item.failed { border-color: rgba(255, 77, 79, .4); color: #ffb3b3; }
+.help.warn { color: #ffb3a1; }

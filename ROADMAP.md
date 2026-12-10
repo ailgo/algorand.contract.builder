@@ -2,6 +2,13 @@
 
 Steps, in order. No dates. Each overview step lists what it takes; a step is done when its last line holds.
 
+## Where it stands
+
+- **Step 1, Connect:** Parsec is in. The adapter, the probe, the Connect dialog with wallet states, account, balance and network, and the named refusals are built and tested against a stand-in for Parsec's socket (`test/parsec.test.ts`) and in the page. **Not yet run against a real Parsec or a real Pera.** Parsec has no method for signing a program, so 2.4 resolves to "keep `acb lsig sign`" until it has one (`docs/parsec.md`). Open: 1.1 to 1.5 (Pera, by hand), 2.5 against a recorded real session, 3.3, and step 4.
+- **Step 2, Networks:** done, except 6 (LocalNet detection). Status, visible failover, genesis check on connect, wallet and page agreement (Parsec says its network; the others refuse by genesis hash), a node of your own, the MainNet agreement and banner, the round clock.
+- **Step 3, One flow:** done, except that 7 covers logic signatures only as far as "network reachable": funding and spending keep their own forms. The ladder, compile inside Deploy, diagnostics that jump to the line, stale marking, automatic recompile, resume after a reload, failures in Txns, and the same stages from `acb deploy`.
+- **Steps 4 to 8:** not started. Step 4 needs your signature.
+
 ## Overview
 
 1. Connect: Pera and Parsec, first-class

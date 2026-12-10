@@ -217,3 +217,16 @@ test('share: a link round-trips the work and refuses anything else', () => {
   assert.equal(decodeShare('v2.' + encodeShare(w).slice(3)), null);
   assert.equal(decodeShare('v1.' + btoa(JSON.stringify({ kind: 'x' }))), null);
 });
+
+test('nodes: a node of your own is https, or http on this machine, and nothing else', async () => {
+  const { customNode, nodeOf, nodesOf, setCustomNode } = await import('../src/chain/algod.ts');
+  assert.equal(nodeOf('testnet').url, NETWORKS.testnet.algod[0].url);
+  for (const bad of ['not a url', 'http://example.com:4001', 'ftp://node', 'javascript:alert(1)']) assert.throws(() => setCustomNode('testnet', { url: bad, token: '' }), Error, bad);
+  setCustomNode('testnet', { url: 'https://my.node.example/', token: 't' });
+  assert.deepEqual(customNode('testnet'), { url: 'https://my.node.example', token: 't' });
+  assert.deepEqual(nodesOf('testnet'), [{ url: 'https://my.node.example', token: 't' }], 'the public nodes are not a fallback for your own');
+  assert.equal(nodeOf('mainnet').url, NETWORKS.mainnet.algod[0].url, 'one network\'s node is not another\'s');
+  setCustomNode('testnet', { url: 'http://127.0.0.1:4001', token: '' });
+  setCustomNode('testnet', null);
+  assert.equal(customNode('testnet'), null); assert.equal(nodesOf('testnet').length, 2);
+});

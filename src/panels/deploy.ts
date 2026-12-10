@@ -4,18 +4,190 @@ import algosdk from 'algosdk';
 import { fromBase64, toBase64 } from '../../shared/hash.ts';
 import { APP_LIMIT, LSIG_FREE_BYTES, LSIG_LIMIT, PAGE, algos, creatorMbr, microAlgos, optInMbr, solAppFunding } from '../../shared/limits.ts';
 import { appCreate, assetOptIn, assetTransfer, bareCall, lsigAddress, lsigSurcharge, methodCall, payment, withFee } from '../../shared/plan.ts';
-import { makeProof } from '../../shared/proof.ts';
+import { checkLive, makeProof } from '../../shared/proof.ts';
 import type { AppArtifact, Arc56Method, LsigArtifact } from '../../shared/types.ts';
-import { balance } from '../chain/algod.ts';
-import { rememberApp } from '../store.ts';
-import { S, artifact, copy, download, explorer, fresh, h, input, kind, kv, log, message, net, opts, renderAll, renderPanel, title, wallet } from '../ui.ts';
-import { act } from './act.ts';
+import { NETWORKS } from '../../shared/networks.ts';
+import { balance, explain, liveApp, params, refresh, simulate } from '../chain/algod.ts';
+import { loadDeployments, rememberApp, saveDeployment } from '../store.ts';
+import { S, artifact, copy, currentSource, download, editorHook, explorer, flagsKey, fresh, h, input, kind, kv, log, message, net, opts, renderAll, renderPanel, title, wallet } from '../ui.ts';
+import { act, lastFailure } from './act.ts';
 import { argInputs, type ArgInputs } from './args.ts';
-import { compileRequest } from './build.ts';
+import { compileRequest, runCompile } from './build.ts';
 
-/** Applications created in this session, by network and approval program. */
-const created = new Map<string, { appId: bigint; constructed: boolean }>();
+/** Applications this browser created, by network and approval program. Kept, so a deploy can go on after a reload. */
+const created = {
+  get(key: string): { appId: bigint; constructed: boolean } | undefined {
+    const d = loadDeployments().find((x) => x.key === key);
+    return d ? { appId: BigInt(d.appId), constructed: d.constructed } : undefined;
+  },
+  set(key: string, v: { appId: bigint; constructed: boolean }, name = ''): void { saveDeployment({ key, appId: v.appId.toString(), constructed: v.constructed, name, at: Date.now() }); },
+};
 const keyOf = (a: AppArtifact): string => `${net()}/${a.approval.sha256}`;
+
+// ── the ladder ───────────────────────────────────────────────────────────────
+// Every stage between a form and a live program, each with a state and a sentence. The first
+// three are read off the page as it stands; the rest are remembered for the program compiled.
+type StageId = 'settings' | 'compiled' | 'limits' | 'network' | 'account' | 'simCreate' | 'create' | 'simCtor' | 'ctor' | 'verified';
+type StageState = 'waiting' | 'running' | 'done' | 'failed' | 'stale';
+type Stage = { id: StageId; label: string; state: StageState; note: string; fix?: string; lines?: { text: string; line?: number }[]; link?: string };
+const LABEL: Record<StageId, string> = {
+  settings: 'Settings valid', compiled: 'Compiled', limits: 'Within the limits', network: 'Network reachable', account: 'Account connected and funded',
+  simCreate: 'Create simulated', create: 'Created', simCtor: 'Constructor simulated', ctor: 'Funded and constructed', verified: 'Verified live',
+};
+const kept: { key: string; stages: Partial<Record<StageId, { state: StageState; note: string; fix?: string; link?: string }>> } = { key: '', stages: {} };
+const keptKey = (): string => { const a = artifact(); return `${net()}/${wallet.account() ?? ''}/${a ? (a.kind === 'app' ? a.approval.sha256 : a.program.sha256) : ''}`; };
+function mark(id: StageId, state: StageState, note = '', fix?: string, link?: string): void {
+  if (kept.key !== keptKey()) { kept.key = keptKey(); kept.stages = {}; }
+  kept.stages[id] = { state, note, fix, link };
+  renderPanel();
+}
+const stagesFor = (): StageId[] => (S.mode.id === 'application' ? ['settings', 'compiled', 'limits', 'network', 'account', 'simCreate', 'create', 'simCtor', 'ctor', 'verified']
+  : S.mode.id === 'native-app' ? ['settings', 'compiled', 'limits', 'network', 'account', 'simCreate', 'create', 'verified']
+    : ['settings', 'compiled', 'limits', 'network']);
+
+/** A compiler message, and the line of the entry file it points at, when it names one. */
+function located(message: string): { text: string; line?: number } {
+  const m = /(?:-->\s*)?(?:src\/)?[\w./-]+\.(?:sol|ts):(\d+)(?::\d+)?/.exec(message);
+  return { text: message.split('\n')[0].replace(/^(error|warning):\s*(error|warning):\s*/i, '$1: ').slice(0, 400), line: m ? Number(m[1]) : undefined };
+}
+function ladder(): Stage[] {
+  if (kept.key !== keptKey()) { kept.key = keptKey(); kept.stages = {}; }
+  const a = artifact();
+  const isFresh = fresh();
+  const out: Stage[] = [];
+  for (const id of stagesFor()) {
+    const st: Stage = { id, label: LABEL[id], state: 'waiting', note: '' };
+    if (id === 'settings') {
+      const bad = S.advanced ? [] : Object.keys(S.errors);
+      if (bad.length) { st.state = 'failed'; st.note = Object.entries(S.errors).map(([k, v]) => `${k || 'settings'}: ${v}`).join(' '); st.fix = 'Correct them in Build. The source shown is the last valid one.'; }
+      else { st.state = 'done'; st.note = S.advanced ? 'your own source' : kind()?.label ?? ''; }
+    } else if (id === 'compiled') {
+      const said = S.said && S.said.source === currentSource() && S.said.flagsKey === flagsKey() ? S.said : null;
+      if (S.compiling) { st.state = 'running'; st.note = `${S.mode.compiler} is compiling on this machine`; }
+      else if (isFresh) {
+        const t = S.compiled!.result.toolchain;
+        st.state = 'done';
+        st.note = `${t?.compiler} ${t?.version.slice(0, 8)} · ${(S.compiled!.result.ms / 1000).toFixed(1)}s · ${S.compiled!.result.artifacts.map((x) => `${x.name} ${x.kind === 'app' ? x.totalSize : x.program.size} bytes`).join(', ')}`;
+        st.lines = S.compiled!.result.diagnostics.filter((d) => d.severity === 'warning').map((d) => located(d.message));
+      } else if (said?.diagnostics.some((d) => d.severity === 'error')) {
+        st.state = 'failed'; st.note = 'The compiler refused the source.';
+        st.lines = said.diagnostics.filter((d) => d.severity === 'error').map((d) => located(d.message));
+        st.fix = S.health?.puyaSol || S.mode.compiler !== 'puya-sol' ? 'Click a message to go to its line.' : 'Run "npm run toolchain" in the repository to build the compiler.';
+      } else if (S.compiled) { st.state = 'stale'; st.note = 'The source or the options changed since the last compile. What is deployed is exactly what was compiled, so it is compiled again.'; }
+      else if (S.healthError) { st.state = 'failed'; st.note = 'The companion that compiles is not answering.'; st.fix = 'Start it: "npm start" in the repository.'; }
+    } else if (id === 'limits') {
+      if (a?.kind === 'app') {
+        st.state = a.overLimit || a.runtime ? 'failed' : 'done';
+        st.note = a.runtime ? 'Built as two programs (creation and runtime), which this page does not deploy.' : `${a.totalSize} of ${APP_LIMIT} bytes · ${a.extraPages} extra page${a.extraPages === 1 ? '' : 's'} · global ${a.schema.globalInts}+${a.schema.globalBytes}, local ${a.schema.localInts}+${a.schema.localBytes}`;
+        if (a.overLimit) st.fix = `Over by ${a.totalSize - APP_LIMIT} bytes. Strip revert strings, raise the optimization level, or split the contract.`;
+      } else if (a) {
+        st.state = a.overLimit ? 'failed' : 'done'; st.note = `${a.program.size} of ${LSIG_LIMIT} bytes`;
+        if (a.overLimit) st.fix = 'No network accepts a transaction that carries it. Make the program smaller.';
+      }
+    } else if (id === 'create' && a?.kind === 'app' && created.get(keyOf(a))) {
+      const c = created.get(keyOf(a))!;
+      st.state = 'done'; st.note = `application ${c.appId}`; st.link = explorer(net(), 'app', c.appId.toString());
+    } else if (id === 'ctor' && a?.kind === 'app' && created.get(keyOf(a))?.constructed) {
+      st.state = 'done'; st.note = kept.stages.ctor?.note ?? 'done';
+    } else if (isFresh && kept.stages[id]) Object.assign(st, kept.stages[id]);
+    else if (isFresh && a?.kind === 'app' && created.get(keyOf(a)) && (id === 'network' || id === 'account' || id === 'simCreate' || (id === 'simCtor' && created.get(keyOf(a))!.constructed))) { st.state = 'done'; st.note = 'passed when the application was created'; }
+    // Nothing after a stage that has not passed can be known.
+    const prev = out.at(-1);
+    if (prev && prev.state !== 'done' && st.state !== 'waiting') { st.state = 'waiting'; st.note = ''; st.fix = undefined; st.lines = undefined; }
+    out.push(st);
+  }
+  return out;
+}
+const GLYPH: Record<StageState, string> = { waiting: '·', running: '…', done: '✓', failed: '✕', stale: '↻' };
+function ladderEl(stages: Stage[]): HTMLElement {
+  return h('ol', { class: 'ladder' }, ...stages.map((s, i) => h('li', { class: `rung ${s.state}` },
+    h('span', { class: 'glyph', 'aria-hidden': 'true' }, GLYPH[s.state]),
+    h('div', { class: 'rung-body' },
+      h('div', { class: 'rung-head' }, h('span', { class: 'rung-n' }, String(i + 1)), h('span', { class: 'rung-label' }, s.label), h('span', { class: 'rung-state' }, s.state === 'waiting' ? '' : s.state),
+        s.link ? h('a', { href: s.link, target: '_blank', rel: 'noopener', class: 'link' }, 'open') : null),
+      s.note ? h('div', { class: 'rung-note' }, s.note) : null,
+      ...(s.lines ?? []).slice(0, 8).map((l) => (l.line
+        ? h('button', { class: 'rung-line', type: 'button', title: `Go to line ${l.line}`, onclick: () => editorHook.goto(l.line!) }, `line ${l.line} · ${l.text}`)
+        : h('div', { class: 'rung-line' }, l.text))),
+      s.fix ? h('div', { class: 'rung-fix' }, s.fix) : null))));
+}
+
+let preparing = false;
+/** What the create costs the account that sends it, itemised. */
+function needs(a: AppArtifact): { total: bigint; text: string } {
+  const mbr = BigInt(creatorMbr(a.extraPages, a.schema.globalInts, a.schema.globalBytes));
+  const fund = a.compiler === 'puya-sol' ? (() => { try { return microAlgos(fundText || algos(solAppFunding(1))); } catch { return BigInt(solAppFunding(1)); } })() : 0n;
+  const fees = maxFee() + 2000n;
+  return { total: mbr + fund + fees, text: `${algos(mbr)} locked for the application${fund ? ` + ${algos(fund)} to fund its account` : ''} + up to ${algos(fees)} in fees` };
+}
+/**
+ * Runs the ladder as far as it goes without a signature: settings, compile, limits, network,
+ * account, and a simulation of the create. Stops at the first stage that fails and says why.
+ */
+async function prepareDeploy(o: { auto?: boolean } = {}): Promise<void> {
+  if (preparing || S.busy || S.compiling) return;
+  preparing = true;
+  try {
+    if (!S.advanced && Object.keys(S.errors).length) return;
+    if (!fresh() && !(await runCompile({ stay: true, quiet: o.auto }))) return;
+    const a = artifact();
+    if (!a || a.overLimit || (a.kind === 'app' && a.runtime)) return;
+    if (o.auto) return; // a change to the source compiles by itself; the network is asked only when you ask
+    const network = net();
+    mark('network', 'running', `asking ${NETWORKS[network].label}`);
+    const st = await refresh(network);
+    if (!st.ok) { mark('network', 'failed', st.error, 'Check the connection, or choose another node from the network button.'); return; }
+    mark('network', 'done', `${NETWORKS[network].label} · ${new URL(st.node).host} · round ${st.round}${st.movedFrom ? ` · ${st.movedFrom} did not answer` : ''}`);
+    if (a.kind !== 'app') return;
+    const me = wallet.account();
+    if (!me) { mark('account', 'failed', 'No wallet is connected.', 'Connect a wallet (top right), then prepare again.'); return; }
+    mark('account', 'running', 'reading the balance');
+    const problem = await wallet.networkProblem();
+    if (problem) { mark('account', 'failed', problem); return; }
+    const already = created.get(keyOf(a));
+    const need = needs(a);
+    let bal;
+    try { bal = await balance(network, me); } catch (e) { mark('account', 'failed', message(e)); return; }
+    if (!already && bal.spendable < need.total) {
+      mark('account', 'failed', `${me.slice(0, 6)}… can spend ${algos(bal.spendable)} Algos; this needs about ${algos(need.total)}: ${need.text}.`,
+        network === 'testnet' ? 'TestNet Algos are free: bank.testnet.algorand.network, or lora.algokit.io/testnet/fund.' : 'Fund the account, then prepare again.');
+      return;
+    }
+    mark('account', 'done', `${wallet.walletName()} · ${me.slice(0, 6)}…${me.slice(-4)} · ${algos(bal.spendable)} Algos to spend${already ? '' : ` · needs about ${algos(need.total)}`}`);
+    if (already) { if (already.constructed) await verifyLive(a, already.appId); return; }
+    mark('simCreate', 'running', 'asking the network whether it would accept the create');
+    try {
+      const sp = await params(network);
+      const fee = BigInt(sp.minFee ?? 1000n);
+      const txn = a.compiler === 'puya-sol' || !nativeArgs?.method
+        ? (a.compiler === 'puya-sol' ? appCreate({ sender: me, artifact: a, sp: withFee(sp, fee) }) : bareCall({ sender: me, appId: 0n, sp: withFee(sp, fee), onComplete: algosdk.OnApplicationComplete.NoOpOC, create: a }))
+        : methodCall({ sender: me, appId: 0n, method: nativeArgs.method, args: nativeArgs.args.read(), sp: withFee(sp, fee), create: a })[0];
+      const sim = await simulate(network, [txn]);
+      if (!sim.ok) { mark('simCreate', 'failed', explain(sim.failure), 'Nothing was sent. Correct what it names and prepare again.'); return; }
+      mark('simCreate', 'done', `accepted · fee ${algos(txn.fee)} Algos · ${algos(creatorMbr(a.extraPages, a.schema.globalInts, a.schema.globalBytes))} Algos stay locked in your account`);
+      log('ok', `${a.name} is ready to create on ${NETWORKS[network].label}: compiled, within the limits, and accepted in simulation. Nothing has been sent.`);
+    } catch (e) { mark('simCreate', 'failed', message(e), 'Nothing was sent.'); }
+  } finally { preparing = false; renderPanel(); }
+}
+/** Compares what the chain holds with what was compiled, and says so on the ladder. */
+async function verifyLive(a: AppArtifact, appId: bigint): Promise<void> {
+  mark('verified', 'running', 'reading the programs from the chain');
+  try {
+    const c = checkLive(a, await liveApp(net(), appId));
+    mark('verified', c.ok ? 'done' : 'failed', c.ok ? `Application ${appId} holds exactly the programs compiled here.` : c.note, c.ok ? undefined : 'Do not use this application as if it were this source.', explorer(net(), 'app', appId.toString()));
+    log(c.ok ? 'ok' : 'error', `Verify live: application ${appId} on ${NETWORKS[net()].label}. ${c.note}`);
+  } catch (e) { mark('verified', 'failed', message(e), 'It may not have reached this node yet. Prepare again in a moment.'); }
+}
+// A change to the source compiles by itself after a pause, while Deploy is in view.
+let autoTimer: ReturnType<typeof setTimeout> | undefined;
+function autoCompile(): void {
+  clearTimeout(autoTimer);
+  if (fresh() || S.compiling || !S.health || (S.mode.compiler === 'puya-sol' ? !S.health.puyaSol : !S.health.puyaTs)) return;
+  if (!currentSource().trim() || (!S.advanced && Object.keys(S.errors).length)) return;
+  if (S.said && S.said.source === currentSource() && S.said.flagsKey === flagsKey()) return; // already tried this exact source
+  autoTimer = setTimeout(() => { if (S.panel === 'deploy' && !fresh()) void prepareDeploy({ auto: true }); }, 1200);
+}
+
 let maxFeeText = '0.02';
 let fundText = '';
 let fundFor = '';
@@ -86,11 +258,13 @@ function solidityDeploy(a: AppArtifact): HTMLElement[] {
     const sender = wallet.account()!;
     const sent = await act((sp, fee) => ({ txns: [appCreate({ sender, artifact: a, sp: withFee(sp, fee) })] }), {
       what: `Create ${a.name}`, maxFee: maxFee(), unaudited: true,
+      onStage: (st, note) => { if (st === 'simulated') mark('simCreate', 'done', `accepted · ${note}`); else if (st === 'signing') mark('create', 'running', note); },
       mainnet: ['This application can never be updated or deleted. Its minimum balance stays locked in my account for good.'],
     });
-    if (!sent?.appId) return;
-    created.set(keyOf(a), { appId: sent.appId, constructed: !postInit });
+    if (!sent?.appId) { const f = lastFailure(); if (f) mark(f.phase === 'simulate' ? 'simCreate' : 'create', 'failed', f.message, f.phase === 'simulate' ? 'Nothing was sent.' : 'Nothing was created. Send it again when ready.'); return; }
+    created.set(keyOf(a), { appId: sent.appId, constructed: !postInit }, a.name);
     remember(a, sent.appId);
+    if (!postInit) void verifyLive(a, sent.appId);
     log('ok', `${a.name} is application ${sent.appId}, at ${algosdk.getApplicationAddress(sent.appId).toString()}.${postInit ? ' It refuses every call until its constructor has run: step 2.' : ''}`, explorer(net(), 'app', sent.appId.toString()));
     renderAll();
   };
@@ -104,12 +278,19 @@ function solidityDeploy(a: AppArtifact): HTMLElement[] {
       txns: postInit
         ? methodCall({ sender, appId: state.appId, method: postInit, args, sp: withFee(sp, fee), resources, fund })
         : [payment({ sender, receiver: algosdk.getApplicationAddress(state.appId).toString(), amount: fund, sp: withFee(sp, fee) })],
-    }), { what: postInit ? `Fund ${a.name} and run its constructor` : `Fund ${a.name}`, maxFee: maxFee(), selfApp: state.appId, appCalls: !!postInit, unaudited: true });
-    if (!sent) return;
-    created.set(keyOf(a), { appId: state.appId, constructed: true });
+    }), { what: postInit ? `Fund ${a.name} and run its constructor` : `Fund ${a.name}`, maxFee: maxFee(), selfApp: state.appId, appCalls: !!postInit, unaudited: true,
+      onStage: (st, note) => { if (st === 'simulated') mark('simCtor', 'done', `accepted · ${note}`); else if (st === 'signing') mark('ctor', 'running', note); else mark('ctor', 'done', note); } });
+    if (!sent) {
+      const f = lastFailure();
+      if (f) mark(f.phase === 'simulate' ? 'simCtor' : 'ctor', 'failed', f.message, f.phase === 'simulate'
+        ? `Application ${state.appId} exists and is waiting. If the message names a minimum balance, raise the funding by what it names and send again.`
+        : `Application ${state.appId} exists and is waiting. Send this step again when ready.`);
+      return;
+    }
+    created.set(keyOf(a), { appId: state.appId, constructed: true }, a.name);
     log('ok', `${a.name} is live as application ${state.appId}. Call it from the Call view.`);
-    S.panel = 'interact';
     renderAll();
+    await verifyLive(a, state.appId);
   };
 
   const step = (n: number, label: string, done: boolean, on: boolean, ...kids: (HTMLElement | null)[]): HTMLElement =>
@@ -150,12 +331,13 @@ function nativeDeploy(a: AppArtifact): HTMLElement[] {
     const sender = wallet.account()!;
     const sent = await act((sp, fee, resources) => ({
       txns: na.method ? methodCall({ sender, appId: 0n, method: na.method, args, sp: withFee(sp, fee), resources, create: a }) : [bareCall({ sender, appId: 0n, sp: withFee(sp, fee), onComplete: algosdk.OnApplicationComplete.NoOpOC, create: a })],
-    }), { what: `Create ${a.name}`, maxFee: maxFee() });
-    if (!sent?.appId) return;
-    created.set(keyOf(a), { appId: sent.appId, constructed: true });
+    }), { what: `Create ${a.name}`, maxFee: maxFee(),
+      onStage: (st, note) => { if (st === 'simulated') mark('simCreate', 'done', `accepted · ${note}`); else if (st === 'signing') mark('create', 'running', note); } });
+    if (!sent?.appId) { const f = lastFailure(); if (f) mark(f.phase === 'simulate' ? 'simCreate' : 'create', 'failed', f.message, 'Nothing was created.'); return; }
+    created.set(keyOf(a), { appId: sent.appId, constructed: true }, a.name);
     remember(a, sent.appId);
+    void verifyLive(a, sent.appId);
     log('ok', `${a.name} is application ${sent.appId}, at ${algosdk.getApplicationAddress(sent.appId).toString()}. Its account holds nothing yet: fund it from the Call view if it makes inner transactions or uses boxes.`, explorer(net(), 'app', sent.appId.toString()));
-    S.panel = 'interact';
     renderAll();
   };
   const actions = a.arc56 ? [...new Set([...(a.arc56.bareActions?.call ?? []), ...a.arc56.methods.flatMap((m) => m.actions?.call ?? [])])] : [];
@@ -304,9 +486,18 @@ function lsigDelegatedDeploy(a: LsigArtifact): HTMLElement[] {
 export function deployPanel(): HTMLElement[] {
   const body = h('div', { class: 'panel-body' });
   if (S.mode.id === 'asa') { body.append(h('p', { class: 'note' }, 'An asset is not compiled or deployed: create and manage it from the Build view.')); return [body]; }
+  const stages = ladder();
+  const firstOpen = stages.find((x) => x.state !== 'done');
+  const working = preparing || S.compiling || S.busy;
+  const signNext = firstOpen && (firstOpen.id === 'create' || firstOpen.id === 'simCtor' || firstOpen.id === 'ctor');
+  body.append(h('div', { class: 'group' }, h('h3', {}, 'From source to live'),
+    ladderEl(stages),
+    h('div', { class: 'row', style: 'margin-top:10px' },
+      h('button', { class: `btn ${signNext || !firstOpen ? '' : 'primary'}`, type: 'button', disabled: working, onclick: () => void prepareDeploy() }, working ? 'Working…' : fresh() ? 'Prepare again' : 'Compile and prepare'),
+      h('span', { class: 'help' }, !firstOpen ? 'Every stage has passed.' : signNext ? 'Next: your signature, below.' : firstOpen.state === 'failed' ? `Stopped at stage ${stages.indexOf(firstOpen) + 1}.` : 'Nothing is signed or sent by this button.'))));
+  autoCompile();
   if (!fresh()) {
-    body.append(h('div', { class: 'group' }, h('h3', {}, 'Nothing compiled'), h('p', { class: 'note' }, S.compiled ? 'The source or the compiler options changed since the last compile. Compile again: what is deployed is exactly what was compiled.' : 'Compile first. What is deployed is exactly what the compile produced.'),
-      h('button', { class: 'btn', type: 'button', onclick: () => { S.panel = 'build'; renderAll(); } }, 'Back to Build')));
+    body.append(h('p', { class: 'help' }, S.compiled ? 'The programs below this point belong to an earlier compile, so they are not shown until it compiles again.' : 'Compile to see the programs, their sizes and hashes, and the way onto the chain.'));
     return [body];
   }
   const list = S.compiled!.result.artifacts;

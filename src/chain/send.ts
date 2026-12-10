@@ -43,10 +43,11 @@ export async function prepare(net: NetworkId, build: Builder, o: { maxFee: bigin
 
 export type Sent = { txIds: string[]; round: bigint; appId?: bigint; assetId?: bigint; logs: Uint8Array[][] };
 /** Signs with the wallet (or with the attached logic signatures) and sends. Resolves when the group is in a block. */
-export async function send(net: NetworkId, p: Built): Promise<Sent> {
+export async function send(net: NetworkId, p: Built, what = ''): Promise<Sent> {
   if (wallet.activeNetwork() !== net) throw new Error('The wallet is on another network.');
   const mine = p.txns.map((_, i) => i).filter((i) => !p.lsigs?.[i]);
-  const signed: (Uint8Array | null)[] = mine.length ? await wallet.sign(p.txns, mine) : p.txns.map(() => null);
+  if (mine.length) { const problem = await wallet.networkProblem(); if (problem) throw new Error(problem); }
+  const signed: (Uint8Array | null)[] = mine.length ? await wallet.sign(p.txns, mine, what) : p.txns.map(() => null);
   const blobs = p.txns.map((t, i) => {
     const l = p.lsigs?.[i];
     if (l) return algosdk.signLogicSigTransactionObject(t, l).blob;

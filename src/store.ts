@@ -74,3 +74,10 @@ const isKnown = (v: unknown): v is Known => isObj(v) && typeof v.name === 'strin
 export const loadApps = (): Known[] => read<Known[]>(APPS, []).filter(isKnown);
 export function rememberApp(k: Known): void { write(APPS, [k, ...loadApps().filter((x) => !(x.network === k.network && x.appId === k.appId))].slice(0, 50)); }
 export function forgetApp(network: string, appId: string): void { write(APPS, loadApps().filter((x) => !(x.network === network && x.appId === appId))); }
+
+/** Applications this browser created, by network and approval program: so a deploy that stopped half way can go on. */
+export type Deployment = { key: string; appId: string; constructed: boolean; name: string; at: number };
+const DEPLOYS = 'algorand.contract.builder:deploys:v1';
+const isDeployment = (v: unknown): v is Deployment => isObj(v) && typeof v.key === 'string' && typeof v.appId === 'string' && /^\d+$/.test(v.appId);
+export const loadDeployments = (): Deployment[] => read<Deployment[]>(DEPLOYS, []).filter(isDeployment);
+export function saveDeployment(d: Deployment): void { write(DEPLOYS, [d, ...loadDeployments().filter((x) => x.key !== d.key)].slice(0, 100)); }

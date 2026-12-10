@@ -3,7 +3,7 @@ import { algos } from '../../shared/limits.ts';
 import { refCount } from '../../shared/plan.ts';
 import { prepare, send, type Builder, type Prepared, type Sent } from '../chain/send.ts';
 import { recordTx } from '../store.ts';
-import { S, closeDialog, explorer, h, log, message, net, openDialog, renderPanel, wallet } from '../ui.ts';
+import { S, closeDialog, explorer, h, log, mainnet, message, net, openDialog, renderPanel, wallet } from '../ui.ts';
 
 export type ActOptions = {
   what: string;
@@ -17,7 +17,14 @@ export type ActOptions = {
   unaudited?: boolean;
   /** True when no wallet signs: every transaction carries a logic signature. */
   noWallet?: boolean;
+  /** Told as each part finishes: the simulation, then the send. */
+  onStage?: (stage: 'simulated' | 'signing' | 'confirmed', note: string) => void;
 };
+
+/** Where the last act stopped, and why, when it returned null. */
+export type Failure = { phase: 'simulate' | 'confirm' | 'send'; message: string };
+let failure: Failure | null = null;
+export const lastFailure = (): Failure | null => failure;
 
 /** Asks for each statement to be ticked. Resolves true only when all are and Send is pressed. */
 function confirmMainnet(what: string, statements: string[], summary: string): Promise<boolean> {
@@ -51,23 +58,31 @@ export async function act(build: Builder, o: ActOptions): Promise<(Sent & { prep
   const network = net();
   if (!o.noWallet && !wallet.account()) { log('error', 'Connect a wallet first.'); return null; }
   S.busy = true; renderPanel();
+  failure = null;
+  let phase: Failure['phase'] = 'simulate';
   try {
     const p = await prepare(network, build, { maxFee: o.maxFee ?? 20_000n, selfApp: o.selfApp, appCalls: o.appCalls });
     log('info', `${o.what}: simulated and accepted. ${summarize(p)}.`);
+    o.onStage?.('simulated', summarize(p));
+    phase = 'confirm';
     if (network === 'mainnet') {
-      const ok = await confirmMainnet(o.what, [
-        'This is MainNet. It spends real Algos and cannot be undone.',
-        ...(o.unaudited ? ['What is sent was compiled by puya-sol, which is pre-release and has not been audited. I have read the program, or accept the risk.'] : []),
-        ...(o.mainnet ?? []),
-      ], summarize(p));
-      if (!ok) { log('info', `${o.what}: not sent.`); return null; }
+      // The standing agreement first (once a session), then this send, with what is particular to it.
+      if (!(await mainnet.ask())) { failure = { phase, message: 'MainNet was not agreed to.' }; log('info', `${o.what}: not sent. MainNet was not agreed to.`); return null; }
+      const ok = await confirmMainnet(o.what, o.mainnet?.length ? o.mainnet : ['Send this on MainNet.'], summarize(p));
+      if (!ok) { failure = { phase, message: 'Cancelled before it was sent.' }; log('info', `${o.what}: not sent.`); return null; }
     }
-    const sent = await send(network, p);
+    phase = 'send';
+    o.onStage?.('signing', o.noWallet ? 'sending' : `waiting for ${wallet.walletName() || 'the wallet'}`);
+    const sent = await send(network, p, o.what);
     const id = sent.txIds.at(-1)!;
     recordTx({ id, network, what: o.what, at: Date.now(), status: 'confirmed', appId: sent.appId?.toString(), assetId: sent.assetId?.toString() });
     log('ok', `${o.what}: confirmed in round ${sent.round}.`, explorer(network, 'tx', id));
+    o.onStage?.('confirmed', `round ${sent.round}`);
     return { ...sent, prepared: p };
   } catch (e) {
+    failure = { phase, message: message(e) };
+    // A failure is part of the record: what was tried, on which network, and why it stopped.
+    recordTx({ id: `failed-${Date.now()}`, network, what: `${o.what}: ${phase === 'simulate' ? 'refused in simulation' : 'not sent'}. ${message(e)}`.slice(0, 400), at: Date.now(), status: 'failed' });
     log('error', `${o.what}: ${message(e)}`);
     return null;
   } finally {

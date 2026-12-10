@@ -3,6 +3,8 @@
 import './skin.css';
 import './extra.css';
 import { NETWORKS, type NetworkId } from '../shared/networks.ts';
+import { ROUND_SECONDS, balance, customNode, nodeOf, onStatus, refresh, setCustomNode, statusOf } from './chain/algod.ts';
+import { algos } from '../shared/limits.ts';
 import { health } from './companion.ts';
 import { createEditor } from './editor.ts';
 import { defaultsOf } from './kinds.ts';
@@ -13,7 +15,7 @@ import { interactPanel } from './panels/interact.ts';
 import { proofsPanel } from './panels/proofs.ts';
 import { txnsPanel } from './panels/txns.ts';
 import { clearHistory, decodeShare, encodeShare, loadHistory, loadWork, pushHistory, saveWork, type Work } from './store.ts';
-import { $, S, closeDialog, copy, currentSource, download, fileName, h, kind, log, message, openDialog, opts, optsKey, regenerate, setDraw, short, title, wallet, work, type Panel } from './ui.ts';
+import { $, S, closeDialog, copy, editorHook, input, kv, mainnet, currentSource, download, fileName, h, kind, log, message, openDialog, opts, optsKey, regenerate, setDraw, short, title, wallet, work, type Panel } from './ui.ts';
 import { SOL_DEFAULTS, TS_DEFAULTS, readSolFlags, readTsFlags } from '../shared/flags.ts';
 
 const editor = createEditor($('editor'), (text) => {
@@ -52,26 +54,94 @@ function load(w: Work): void {
 }
 
 // ── top bar ──────────────────────────────────────────────────────────────────
+const hostOf = (url: string): string => { try { return new URL(url).host; } catch { return url; } };
+const ago = (at: number): string => { const s = Math.max(0, Math.round((Date.now() - at) / 1000)); return s < 5 ? 'just now' : s < 90 ? `${s} seconds ago` : `${Math.round(s / 60)} minutes ago`; };
+/** MainNet's standing notice, once the participant has agreed to it this session. */
+const mainBar = h('div', { class: 'notice main', hidden: true });
+$('notice').after(mainBar);
+
 function renderTop(): void {
   const id = wallet.activeNetwork();
-  $('chainBtn').replaceChildren(h('span', { class: `dot ${id === 'mainnet' ? 'main' : 'test'}` }), h('span', {}, NETWORKS[id].label));
+  const st = statusOf(id);
+  const chain = $('chainBtn');
+  chain.replaceChildren(h('span', { class: `dot ${!st ? '' : !st.ok ? 'bad' : id === 'mainnet' ? 'main' : 'test'}` }), h('span', {}, NETWORKS[id].label),
+    h('span', { class: 'meta mono' }, !st ? '…' : st.ok && st.round ? `round ${st.round}` : 'not reachable'));
+  chain.title = !st ? 'Asking the network…' : st.ok ? `${hostOf(st.node)} · round ${st.round} · ${ago(st.at)}${st.movedFrom ? ` · ${st.movedFrom} did not answer` : ''}` : st.error;
   const a = wallet.account();
   const w = $('walletBtn');
-  w.textContent = a ? short(a) : 'Connect wallet';
+  w.textContent = a ? `${wallet.walletName()} · ${short(a)}` : 'Connect wallet';
   w.title = a ? `${wallet.walletName()} · ${a} · click to manage` : 'Connect an Algorand wallet';
   w.classList.toggle('connected', !!a);
   const c = $('companionBtn');
   const hl = S.health;
   c.replaceChildren(h('span', { class: `dot ${hl?.ok ? 'main' : hl ? 'test' : ''}` }), h('span', {}, S.healthError ? 'companion offline' : hl ? (hl.puyaSol ? `puya-sol ${hl.puyaSol.version.slice(0, 7)}` : 'no compiler') : 'companion…'));
   $('versions').textContent = hl?.puyaSol ? `puya-sol ${hl.puyaSol.version.slice(0, 12)} · solc ${hl.puyaSol.solc} · Puya ${hl.puyaSol.puya}${hl.puyaTs ? ` · puya-ts ${hl.puyaTs.version}` : ''}` : '';
+  mainBar.hidden = id !== 'mainnet';
+  mainBar.textContent = id === 'mainnet' ? `MainNet: real funds. What is sent cannot be undone.${S.mode.compiler === 'puya-sol' ? ' puya-sol is pre-release and has not been audited.' : ''}${a ? ` Signing as ${short(a)}.` : ''}` : '';
+}
+
+/** Agreeing to MainNet: asked when it is chosen, once per session, naming the account that will pay. */
+function agreeToMainnet(): Promise<boolean> {
+  if (mainnet.agreed) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v: boolean): void => { if (done) return; done = true; mainnet.agreed = v; closeDialog(); resolve(v); };
+    const a = wallet.account();
+    const bal = h('span', { class: 'mono' }, a ? 'asking…' : 'no wallet connected');
+    if (a) void balance('mainnet', a).then((b) => { bal.textContent = `${algos(b.amount)} Algos, of which ${algos(b.spendable)} can be spent`; }, () => { bal.textContent = 'could not be read'; });
+    const statements = ['MainNet spends real Algos. A transaction that is sent cannot be undone.',
+      'puya-sol, which compiles Solidity here, is pre-release and has not been audited. I will read a program before I trust it with value.',
+      'An application compiled from Solidity can never be updated or deleted.'];
+    const boxes = statements.map((t) => ({ t, box: h('input', { type: 'checkbox' }) }));
+    const go = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: () => finish(true) }, 'Use MainNet');
+    for (const b of boxes) b.box.addEventListener('change', () => { go.disabled = !boxes.every((x) => x.box.checked); });
+    openDialog('MainNet', h('div', { class: 'dlg-body' },
+      a ? kv('Account', a) : null, kv('Balance on MainNet', bal),
+      ...boxes.map((b) => h('label', { class: 'check', style: 'margin:8px 0' }, b.box, b.t)),
+      h('p', { class: 'help' }, 'Asked once in this session. Every send still shows what it will do and waits for you.'),
+      h('div', { class: 'row', style: 'margin-top:12px' }, go, h('button', { class: 'btn', type: 'button', onclick: () => finish(false) }, 'Stay off MainNet'))));
+    $('dialog').addEventListener('close', () => finish(false), { once: true });
+  });
 }
 function openNetworks(): void {
-  const pick = async (id: NetworkId): Promise<void> => { closeDialog(); await wallet.setNetwork(id); log('info', `Network: ${NETWORKS[id].label}.`); renderAll(); };
+  const cur = wallet.activeNetwork();
+  const pick = async (id: NetworkId): Promise<void> => {
+    closeDialog();
+    if (id === 'mainnet' && !(await agreeToMainnet())) { log('info', 'Still on ' + NETWORKS[wallet.activeNetwork()].label + '.'); return; }
+    await wallet.setNetwork(id);
+    renderAll();
+    const st = await refresh(id);
+    log(st.ok ? 'info' : 'error', st.ok ? `Network: ${NETWORKS[id].label}, through ${hostOf(st.node)}, at round ${st.round}.` : `Network: ${NETWORKS[id].label}. ${st.error}`);
+    const problem = await wallet.networkProblem();
+    if (problem) log('warning', problem);
+    renderAll();
+  };
+  const st = statusOf(cur);
+  const own = customNode(cur);
+  const url = input('Node address', { value: own?.url ?? '', placeholder: NETWORKS[cur].algod[0].url, help: 'An algod of your own for this network. Empty: the public nodes. It is checked against the network\'s genesis hash before anything is sent through it.' });
+  const token = input('Token', { value: own?.token ?? '', placeholder: 'empty for a public node' });
+  const useNode = async (clear: boolean): Promise<void> => {
+    try { setCustomNode(cur, clear || !url.input.value.trim() ? null : { url: url.input.value.trim(), token: token.input.value.trim() }); } catch (e) { log('error', message(e)); return; }
+    closeDialog();
+    const r = await refresh(cur);
+    log(r.ok ? 'ok' : 'error', r.ok ? `${NETWORKS[cur].label} is now read through ${hostOf(r.node)}, at round ${r.round}.` : r.error);
+    renderTop();
+  };
   openDialog('Network', h('div', { class: 'dlg-body' },
-    h('div', { class: 'list' }, ...(['testnet', 'mainnet', 'localnet'] as NetworkId[]).map((id) => h('button', { class: 'item', type: 'button', onclick: () => void pick(id) },
-      h('span', { class: 'name' }, NETWORKS[id].label), h('span', { class: 'meta mono' }, NETWORKS[id].algod[0].url),
-      h('span', { class: 'meta' }, id === 'testnet' ? 'free test Algos, nothing at stake' : id === 'mainnet' ? 'real funds: every send asks again' : 'a network on this machine (algokit localnet)')))),
-    h('p', { class: 'help', style: 'margin-top:10px' }, 'TestNet Algos are free from a dispenser: bank.testnet.algorand.network or lora.algokit.io/testnet/fund.')));
+    h('div', { class: 'group' }, h('h3', {}, `Connected to ${NETWORKS[cur].label}`),
+      kv('Node', hostOf(nodeOf(cur).url) + (own ? ' (your own)' : '')),
+      kv('State', !st ? 'asking…' : st.ok ? `answering · round ${st.round} · ${ago(st.at)}` : 'not reachable'),
+      st && !st.ok ? h('div', { class: 'err' }, st.error) : null,
+      st?.movedFrom && st.ok ? h('p', { class: 'help' }, `${st.movedFrom} did not answer, so ${hostOf(st.node)} is used.`) : null,
+      NETWORKS[cur].genesisHash ? kv('Genesis hash', NETWORKS[cur].genesisHash) : h('p', { class: 'help' }, 'A LocalNet makes a new genesis each time it starts, so it cannot be checked.'),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', type: 'button', onclick: () => { closeDialog(); void refresh(cur).then((r) => { log(r.ok ? 'ok' : 'error', r.ok ? `${NETWORKS[cur].label}: ${hostOf(r.node)} answers, round ${r.round}.` : r.error); openNetworks(); }); } }, 'Check again'))),
+    h('div', { class: 'group' }, h('h3', {}, 'Change network'),
+      h('div', { class: 'list' }, ...(['testnet', 'mainnet', 'localnet'] as NetworkId[]).map((id) => h('button', { class: 'item', type: 'button', 'aria-current': String(id === cur), onclick: () => void pick(id) },
+        h('span', { class: 'name' }, NETWORKS[id].label), h('span', { class: 'meta mono' }, hostOf(nodeOf(id).url)),
+        h('span', { class: 'meta' }, id === 'testnet' ? 'free test Algos, nothing at stake' : id === 'mainnet' ? 'real funds' : 'on this machine (algokit localnet)')))),
+      h('p', { class: 'help', style: 'margin-top:10px' }, 'TestNet Algos are free from a dispenser: bank.testnet.algorand.network or lora.algokit.io/testnet/fund.')),
+    h('details', { class: 'group' }, h('summary', {}, `Your own node for ${NETWORKS[cur].label}`), url.el, token.el,
+      h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => void useNode(false) }, 'Use this node'), own ? h('button', { class: 'btn small', type: 'button', onclick: () => void useNode(true) }, 'Back to the public nodes') : null))), true);
 }
 function openCompanion(): void {
   const hl = S.health;
@@ -92,20 +162,35 @@ async function checkHealth(): Promise<void> {
 }
 
 async function onWalletButton(): Promise<void> {
+  const id = wallet.activeNetwork();
   if (wallet.account()) {
+    const me = wallet.account()!;
     const list = wallet.accounts();
+    const bal = h('span', { class: 'mono' }, 'asking…');
+    void balance(id, me).then((b) => { bal.textContent = `${algos(b.amount)} Algos · ${algos(b.min)} locked as minimum · ${algos(b.spendable)} to spend`; }, (e) => { bal.textContent = message(e); });
+    const problem = h('div', { class: 'err', hidden: true });
+    void wallet.networkProblem().then((p) => { problem.hidden = !p; problem.textContent = p; });
     openDialog('Wallet', h('div', { class: 'dlg-body' },
-      h('div', { class: 'list' }, ...list.map((a) => h('button', { class: 'item', type: 'button', 'aria-current': String(a === wallet.account()), onclick: () => { wallet.useAccount(a); closeDialog(); } }, h('span', { class: 'name mono' }, a)))),
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', type: 'button', onclick: () => { closeDialog(); void wallet.disconnect().then(() => log('info', 'Wallet disconnected.')); } }, 'Disconnect'))));
+      kv('Wallet', wallet.walletName()), kv('Network', NETWORKS[id].label), kv('Balance', bal), problem,
+      h('div', { class: 'group' }, h('h3', {}, list.length > 1 ? 'Account that signs' : 'Account'),
+        h('div', { class: 'list' }, ...list.map((a) => h('button', { class: 'item', type: 'button', 'aria-current': String(a === me), onclick: () => { wallet.useAccount(a); closeDialog(); log('info', `Signing as ${short(a)}.`); } }, h('span', { class: 'name mono' }, a), a === me ? h('span', { class: 'badge' }, 'signs') : null)))),
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        h('button', { class: 'btn', type: 'button', onclick: () => void copy(me, 'Address') }, 'Copy address'),
+        h('button', { class: 'btn', type: 'button', onclick: () => { closeDialog(); void wallet.disconnect().then(() => log('info', 'Wallet disconnected.')); } }, 'Disconnect'))));
     return;
   }
   try {
     const list = await wallet.wallets();
-    if (!list.length) { log('error', `No wallet is available on ${NETWORKS[wallet.activeNetwork()].label}.`); return; }
-    openDialog(`Connect a wallet · ${NETWORKS[wallet.activeNetwork()].label}`, h('div', { class: 'dlg-body' }, h('div', { class: 'list' }, ...list.map((w) => h('button', {
-      class: 'item', type: 'button', onclick: () => { closeDialog(); void w.connect().then((a) => log('ok', `Connected ${short(a)} with ${w.name}.`), (e) => log('error', `Wallet connection failed: ${message(e)}`)); },
-    }, h('img', { src: w.icon, alt: '', width: 22, height: 22, style: 'border-radius:5px' }), h('span', { class: 'name' }, w.name)))),
-    h('p', { class: 'help', style: 'margin-top:10px' }, 'The wallet signs; this page never sees a key. Pera and Defly connect by QR code from the phone app; Lute is a browser extension; KMD is the wallet of a LocalNet.')));
+    if (!list.length) { log('error', `No wallet is available on ${NETWORKS[id].label}.`); return; }
+    const badge: Record<string, string> = { ready: 'running', absent: 'not running', connected: 'connected', unknown: '' };
+    openDialog(`Connect a wallet · ${NETWORKS[id].label}`, h('div', { class: 'dlg-body' }, h('div', { class: 'list' }, ...list.map((w) => h('button', {
+      class: `item wallet ${w.state}`, type: 'button',
+      onclick: () => { closeDialog(); log('info', `Connecting ${w.name}…${w.name === 'Parsec' ? ' Parsec shares its active account without asking; it asks before every signature.' : ''}`); void w.connect().then((a) => { log('ok', `Connected ${short(a)} with ${w.name} on ${NETWORKS[id].label}.`); void wallet.networkProblem().then((p) => { if (p) log('warning', p); }); }, (e) => log('error', `${w.name}: ${message(e)}`)); },
+    }, h('img', { src: w.icon, alt: '', width: 26, height: 26, style: 'border-radius:6px;flex:none' }),
+    h('span', { class: 'name', style: 'white-space:normal' }, w.name, h('span', { class: 'help', style: 'display:block;margin:2px 0 0' }, w.note)),
+    badge[w.state] ? h('span', { class: `badge ${w.state === 'absent' ? '' : 'write'}` }, badge[w.state]) : null))),
+    h('p', { class: 'help', style: 'margin-top:10px' }, 'The wallet signs; this page never sees a key. Before each signature the page shows what will be sent, and the wallet shows it again.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => { closeDialog(); void onWalletButton(); } }, 'Look again'))));
   } catch (e) { log('error', `The wallets did not load: ${message(e)}`); }
 }
 
@@ -197,6 +282,7 @@ function renderPanel(): void {
 function renderAll(): void { renderTop(); renderModes(); renderKinds(); renderTools(); renderRail(); renderPanel(); }
 setDraw({ all: renderAll, panel: renderPanel, tools: renderTools, persist });
 setSyncSource(syncEditor);
+editorHook.goto = (line) => editor.goto(line);
 
 // ── start ────────────────────────────────────────────────────────────────────
 $('chainBtn').addEventListener('click', openNetworks);
@@ -224,4 +310,9 @@ if (shared) {
 }
 wallet.resume();
 void checkHealth();
+onStatus((st) => { if (st.net === wallet.activeNetwork()) renderTop(); });
+void refresh(wallet.activeNetwork());
+// Keeps the round on screen current while the page is in view; a network that stops answering shows within the minute.
+setInterval(() => { if (!document.hidden) void refresh(wallet.activeNetwork()); }, Math.round(ROUND_SECONDS * 8) * 1000);
+mainnet.ask = agreeToMainnet;
 log('info', 'Ready. Sources are compiled on this machine by the companion. Nothing reaches a network until you simulate or send.');
