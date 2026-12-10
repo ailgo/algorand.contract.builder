@@ -3,6 +3,7 @@
 | Document | For |
 |---|---|
 | [`../README.md`](../README.md) | What this is, how to start, what has been run |
+| [`puya-sol.md`](puya-sol.md) | The Solidity compiler: its pipeline, how it is built and run here, options, what Solidity means on the AVM, its library, limits, trusting its output, moving the pin |
 | [`deploy.md`](deploy.md) | The way onto the chain: the Deploy ladder, each mode's path, MainNet, recovering a deploy that stopped |
 | [`acb.md`](acb.md) | The command line: every command, option, environment variable and exit status |
 | [`companion.md`](companion.md) | The local compile service: its endpoints, what it refuses and why, its settings |

@@ -4,6 +4,18 @@ Write a contract in a form, compile it for the Algorand Virtual Machine, prove w
 
 It is [contract.builder](https://github.com/AgenticPlace/contract.builder) joined to [puya-sol](https://github.com/ailgo/puya-sol), the Solidity compiler for Algorand. The form, the editor, the proofs and the look come from the first; the compiler comes from the second.
 
+## Part of ailgo
+
+[ailgo](https://github.com/ailgo) keeps the Algorand tools this builder is made from and works with. Each is used where it lives, pinned, and not copied in:
+
+| Repository | Its part here |
+|---|---|
+| [ailgo/algorand.contract.builder](https://github.com/ailgo/algorand.contract.builder) | This: the page, the companion and `acb` |
+| [ailgo/puya-sol](https://github.com/ailgo/puya-sol) | The Solidity compiler, a submodule at `toolchain/puya-sol`, pinned at `5eed4d44` (fork of [algorandfoundation/puya-sol](https://github.com/algorandfoundation/puya-sol); the same commit). Everything about it: [`docs/puya-sol.md`](docs/puya-sol.md) |
+| [ailgo/use-wallet](https://github.com/ailgo/use-wallet) | ailgo's fork of TxnLab's wallet library. The page uses the published `@txnlab/use-wallet` 5.4.3 from npm, with Pera, Defly, Lute, KMD for LocalNet, and this repository's own Parsec provider ([`docs/parsec.md`](docs/parsec.md)); the fork is not a dependency |
+
+Puya 5.10.1 and puya-ts 1.3.1 come from their own upstreams, pinned in [`toolchain/pins.json`](toolchain/pins.json) and `package.json`. Contracts kept elsewhere, such as DeltaVerse's, are read in place through [libraries](#importing-a-contract).
+
 > **puya-sol is pre-release and has not been audited.** Solidity compiled by it does not behave exactly as it does on an EVM chain. An application compiled from Solidity can never be updated or deleted. Use TestNet until you have read the contract's TEAL and tested it. MainNet is off until you tick a box that says so.
 
 ## Status
@@ -116,6 +128,12 @@ Browser wallets do not sign programs, so a delegated logic signature is signed o
 
 From a terminal, `acb deploy` signs with `ALGORAND_DEPLOYER_MNEMONIC` on `ALGORAND_NETWORK` (default `testnet`). MainNet also needs `ALGORAND_DEPLOY_MAINNET=true` and `--i-accept-unaudited-compiler`.
 
+## The Solidity compiler
+
+[puya-sol](https://github.com/ailgo/puya-sol) takes Solidity through solc 0.8.39's own front end (every name, type and check is solc's), lowers solc's typed tree to AWST in C++, and hands it to Puya, which optimises it and writes TEAL, bytecode and an ARC-56 specification. The companion runs it with a fixed command line in a scratch folder, reads its `artifact-manifest.json`, hashes every program again and refuses a compile that did not finish its backend. `npm run toolchain` builds the pinned commit; `npx acb doctor` says whether the compiler on this machine is that build.
+
+[`docs/puya-sol.md`](docs/puya-sol.md) explains the pipeline, the options offered and those left out, storage in boxes, addresses, value and fees, divergences, the `libs/AVM.sol` library, logic signatures, limits, how to trust its output and how to move the pin, with links into puya-sol's own documentation at the pinned commit.
+
 ## What Solidity does differently here
 
 - The constructor runs in a second call, `__postInit`. `msg.sender` there is the creator.
@@ -124,7 +142,7 @@ From a terminal, `acb deploy` signs with `ALGORAND_DEPLOYER_MNEMONIC` on `ALGORA
 - Storage is in boxes. Every transaction must name the boxes it touches; the page finds them by simulation.
 - A call has 700 opcodes of budget, pooled across its group. "Ensure budget" in the compiler options adds to it for a named function.
 - Programs are limited to 16,384 bytes, approval and clear together.
-- `try/catch`, `delegatecall`, `selfdestruct`, salted `new` and `gasleft` are refused unless you accept, by name, that they diverge.
+- What the AVM cannot reproduce exactly (such as `msg.value` in microAlgos, a low-level call that cannot return `false`, `gasleft()`) is a compile error unless you accept it by name in the compiler options. The full list is in [`docs/puya-sol.md`](docs/puya-sol.md#divergences).
 - `libs/AVM.sol` is the compiler's own. A copy of it in your sources is refused: only the compiler's copy is wired to the AVM.
 
 See [`ROADMAP.md`](ROADMAP.md) for what comes next, [`CHANGELOG.md`](CHANGELOG.md) for what changed, and [`docs/`](docs/README.md) for every document.
@@ -145,7 +163,7 @@ scripts/toolchain.mjs
 shared/              limits, flags, artifact, plan, proof, state, ARC-4 arguments
 companion/           server, sandbox, compile-sol, compile-ts, cli (acb)
 src/                 the page: modes, kinds, generators, chain (algod, wallet, parsec, send), panels
-docs/                deploy, acb, companion, proofs, parsec
+docs/                puya-sol, deploy, acb, companion, proofs, review, parsec
 public/docs          documents the page links to
 public/proofs        proofs that ship with it
 test/
