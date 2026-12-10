@@ -1,0 +1,36 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "lowfeeonly",
+  "title": "Fee cap (unsafe example)",
+  "about": "The minimal program, to read. It approves anything with a low fee.",
+  "mode": "logicsig-account",
+  "entry": "LowFeeOnly.sol",
+  "sources": {
+    "LowFeeOnly.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {LogicSig, Txn} from \"libs/AVM.sol\";\n\n/// @title LowFeeOnly: the smallest logic signature\n/// @notice Approves ANY transaction whose fee is at most MAX_FEE. It checks nothing else.\n/// @dev This is the shape of a logic signature, not a safe one: as a contract account anyone can\n/// empty it, and as a delegated signature it hands the whole account to whoever holds it. Add the\n/// conditions you mean before you fund or sign it.\ncontract LowFeeOnly is LogicSig {\n    uint64 constant MAX_FEE = 1000;\n\n    function approve() external view logicsig returns (bool) {\n        return Txn.fee() <= MAX_FEE;\n    }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 2,
+    "revertStrings": "default",
+    "storageHash": "keccak",
+    "contractAbi": "arc4",
+    "events": "arc28",
+    "ensureBudget": {},
+    "allowDivergence": []
+  },
+  "toolchain": {
+    "compiler": "puya-sol",
+    "version": "5eed4d440299d930244420621a71035005fbffff",
+    "solc": "0.8.39",
+    "puya": "5.10.1",
+    "binarySha256": "28340d74a5aec970a7054fdef0c66e51e23cd95dd97046a901c2773ec64d8c06"
+  },
+  "programs": [
+    {
+      "contract": "LowFeeOnly",
+      "file": "bin",
+      "sha256": "4343898752057688af6f0555e31aa94213f7c554f9a63cb74389f914d3843597",
+      "size": 8
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

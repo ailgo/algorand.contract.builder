@@ -12,7 +12,7 @@ import { NETWORKS } from '../shared/networks.ts';
 import { appCreate, assetCreate, assetOptIn, describe, group, lsigAddress, lsigSurcharge, methodCall, noResources, payment, withFee } from '../shared/plan.ts';
 import { checkLive, checkProof, isProof, makeProof } from '../shared/proof.ts';
 import type { AppArtifact, CompileResult } from '../shared/types.ts';
-import { print } from '../src/kinds.ts';
+import { print, sampleOf } from '../src/kinds.ts';
 import { MODES } from '../src/modes.ts';
 import { decodeShare, encodeShare } from '../src/store.ts';
 
@@ -47,16 +47,16 @@ test('sources: paths that climb, repeat, or shadow the compiler library are refu
 
 test('generators: every kind prints from its defaults, and names its file', () => {
   for (const m of MODES) for (const k of m.kinds) {
-    const p = print(k, structuredClone(k.api.defaults) as Record<string, unknown>);
+    const p = print(k, sampleOf(k));
     assert.deepEqual(p.errors, {}, `${m.id}/${k.id}`);
     assert.ok(p.source.includes('SPDX-License-Identifier: MIT'), k.id);
-    assert.match(k.file(k.api.defaults as Record<string, unknown>), m.language === 'typescript' ? /^\w+\.algo\.ts$/ : /^\w+\.sol$/);
+    assert.match(k.file(sampleOf(k)), m.language === 'typescript' ? /^\w+\.algo\.ts$/ : /^\w+\.sol$/);
     if (m.id.startsWith('logicsig')) assert.match(p.source, /is LogicSig/);
   }
 });
 test('generators: invalid options come back as messages for their fields, not as a throw', () => {
   for (const m of MODES) for (const k of m.kinds) {
-    const p = print(k, { ...structuredClone(k.api.defaults), name: '9 bad name' } as Record<string, unknown>);
+    const p = print(k, { ...sampleOf(k), name: '9 bad name' });
     assert.equal(p.source, ''); assert.ok(p.errors.name, k.id);
   }
   const asa = MODES[0].kinds.find((k) => k.id === 'AsaToken')!;
@@ -76,11 +76,15 @@ test('generators: the consensus contract holds the seats and threshold that were
 });
 
 test('lint: a bare fee cap is told everything it leaves open; the hash lock is not', () => {
-  const src = (id: string): string => { const k = MODES.flatMap((m) => m.kinds).find((x) => x.id === id)!; return print(k, structuredClone(k.api.defaults) as Record<string, unknown>).source; };
+  const src = (id: string): string => { const k = MODES.flatMap((m) => m.kinds).find((x) => x.id === id)!; return print(k, sampleOf(k)).source; };
   assert.ok(lintLsig(src('LowFeeOnly')).length >= 3);
   assert.deepEqual(lintLsig(src('HashLock')), []);
   assert.deepEqual(lintLsig(src('CallOneApp')), []);
   assert.deepEqual(lintLsig(src('AsaOptIn')), []);
+  assert.deepEqual(lintLsig(src('RecurringPayment')), []);
+  const rec = MODES.flatMap((m) => m.kinds).find((x) => x.id === 'RecurringPayment')!;
+  assert.ok(print(rec, { ...rec.api.defaults }).errors.receiver, 'no receiver, no program');
+  assert.ok(print(rec, { ...rec.api.defaults, receiver: algosdk.ALGORAND_ZERO_ADDRESS_STRING }).errors.receiver);
   assert.ok(lintLsig('contract X is LogicSig { function f() external returns (bool) { require(Txn.fee() < 2, "no"); return Txn.typeEnum() == 6 && Txn.rekeyTo() == address(0); } }').some((l) => /message/.test(l.message)));
   assert.deepEqual(lintLsig('contract NotOne { }'), []);
 });

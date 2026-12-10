@@ -1,0 +1,36 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "asaoptin",
+  "title": "Asset opt-in only",
+  "about": "An account that can receive one asset and can never spend it.",
+  "mode": "logicsig-account",
+  "entry": "OptInOnly.sol",
+  "sources": {
+    "OptInOnly.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {LogicSig, Txn, Group} from \"libs/AVM.sol\";\n\n/// @title OptInOnly: an account that anyone may opt in to one asset, and nothing else\n/// @notice Approves only a transfer of zero units of asset 31566704 from this account to itself,\n/// which is how an account opts in. It can never send the asset, close or rekey.\ncontract OptInOnly is LogicSig {\n    uint64 constant ASSET_ID = 31566704;\n    uint64 constant MAX_FEE = 1000;\n\n    function approve() external view logicsig returns (bool) {\n        uint64 i = Txn.groupIndex();\n        return Txn.typeEnum() == 4 // axfer\n            && Group.txnAssetId(i) == ASSET_ID\n            && Group.txnAssetAmount(i) == 0\n            && Group.txnAssetReceiver(i) == Txn.sender()\n            && Txn.assetCloseTo() == address(0)\n            && Txn.rekeyTo() == address(0)\n            && Txn.fee() <= MAX_FEE;\n    }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 2,
+    "revertStrings": "default",
+    "storageHash": "keccak",
+    "contractAbi": "arc4",
+    "events": "arc28",
+    "ensureBudget": {},
+    "allowDivergence": []
+  },
+  "toolchain": {
+    "compiler": "puya-sol",
+    "version": "5eed4d440299d930244420621a71035005fbffff",
+    "solc": "0.8.39",
+    "puya": "5.10.1",
+    "binarySha256": "28340d74a5aec970a7054fdef0c66e51e23cd95dd97046a901c2773ec64d8c06"
+  },
+  "programs": [
+    {
+      "contract": "OptInOnly",
+      "file": "bin",
+      "sha256": "8056e7ed82e7c4aea7306464a6a22bc5507b1830e809ec6f2168c95c38fde56a",
+      "size": 109
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

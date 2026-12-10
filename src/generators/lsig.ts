@@ -1,10 +1,14 @@
 // Logic signatures: programs that approve or reject one transaction. Used as a contract account
 // (the program's hash is the address, and the program alone signs) or as a delegated signature
 // (an account signs the program once, and whoever holds it can send what it approves).
+import algosdk from 'algosdk';
+import { sha256Sync, toHex } from '../../shared/hash.ts';
 import { Check, U64, license, text, type Kind } from '../kinds.ts';
 
 const head = (lic: string, imports: string): string => `// SPDX-License-Identifier: ${lic}\npragma solidity ^0.8.20;\n\nimport {${imports}} from "libs/AVM.sol";\n`;
 const me = 'Txn.groupIndex()';
+/** How long a recurring payment is valid, in rounds: the most the network allows. */
+const WINDOW = 1000;
 
 // ── contract accounts ────────────────────────────────────────────────────────
 export type HashLockOpts = { name: string; digest: string; maxFee: string; info: { license: string } };
@@ -152,11 +156,16 @@ export const callOneApp: Kind = {
   fields: [text('Settings', 'name', 'Name'), text('Scope', 'appId', 'Application id'), text('Limits', 'maxFee', 'Highest fee', 'In microAlgos, per call.'), text('Limits', 'lastRound', 'Last round', 'No call is valid after this round. Set it: a delegation with no end cannot be revoked except by rekeying the account.'), license],
 };
 
-export type RecurringOpts = { name: string; amount: string; period: string; maxFee: string; lastRound: string; info: { license: string } };
-const recurringDefaults: RecurringOpts = { name: 'RecurringPayment', amount: '1000000', period: '100000', maxFee: '1000', lastRound: '60000000', info: { license: 'MIT' } };
+export type RecurringOpts = { name: string; receiver: string; amount: string; period: string; maxFee: string; lastRound: string; info: { license: string } };
+const recurringDefaults: RecurringOpts = { name: 'RecurringPayment', receiver: '', amount: '1000000', period: '100000', maxFee: '1000', lastRound: '60000000', info: { license: 'MIT' } };
 export function printRecurring(o: RecurringOpts = recurringDefaults): string {
   const c = new Check();
   const name = c.name(o.name);
+  const receiver = String(o.receiver ?? '').trim();
+  let digest = '';
+  if (!algosdk.isValidAddress(receiver)) c.errors.receiver = 'The Algorand address that is paid. It is fixed in the program.';
+  else if (receiver === algosdk.ALGORAND_ZERO_ADDRESS_STRING) c.errors.receiver = 'That is the zero address: a payment to it is lost.';
+  else digest = toHex(sha256Sync(algosdk.decodeAddress(receiver).publicKey));
   const amount = c.uint(o.amount, 'amount', U64, 1n);
   const period = c.uint(o.period, 'period', 1_000_000_000n, 1001n);
   const maxFee = c.uint(o.maxFee, 'maxFee', U64, 1000n);
@@ -165,32 +174,38 @@ export function printRecurring(o: RecurringOpts = recurringDefaults): string {
   c.done();
   return `${head(lic, 'LogicSig, Txn, Group')}
 /// @title ${name}: lets one receiver collect a fixed payment once per period
-/// @notice Approves a payment of exactly AMOUNT microAlgos from the signing account to the receiver
-/// given as the first argument, whose address must hash (SHA-256) to RECEIVER_DIGEST. At most one
-/// payment fits in each window of PERIOD rounds: the payment must start on a multiple of PERIOD, be
-/// valid for at most 1,000 rounds, and carry a lease, which the network holds until it expires.
-/// @dev Without the lease the same window could be paid many times with different notes.
-/// RECEIVER_DIGEST is set after generation: the page fills it from the receiver's address.
+/// @notice Approves a payment of exactly AMOUNT microAlgos from the signing account to
+/// ${receiver}
+/// and to no one else. The receiver's address is given as the argument and must hash (SHA-256)
+/// to RECEIVER_DIGEST.
+/// @dev One payment per window of PERIOD rounds, and this is how: the payment must start on a
+/// multiple of PERIOD, stay valid for exactly ${WINDOW} rounds, and carry the lease LEASE. The network
+/// refuses a second transaction from the same account with the same lease until the first one's
+/// last valid round has passed, and by then a transaction starting on that multiple is no longer
+/// valid. "Exactly" matters: a shorter validity would free the lease early, inside the window.
+/// Every standing order signed by one account needs a LEASE of its own.
+/// The receiver must collect within the first ${WINDOW} rounds of a window, or that window's payment is missed.
 contract ${name} is LogicSig {
-    bytes32 constant RECEIVER_DIGEST = 0x0000000000000000000000000000000000000000000000000000000000000000;
+    bytes32 constant RECEIVER_DIGEST = 0x${digest};
+    bytes32 constant LEASE = 0x${digest};
     uint64 constant AMOUNT = ${amount};
     uint64 constant PERIOD = ${period};
     uint64 constant MAX_FEE = ${maxFee};
     uint64 constant LAST_ROUND = ${lastRound};
 
-    function approve(bytes32 receiver) external view logicsig returns (bool) {
+    function approve(address receiver) external view logicsig returns (bool) {
         uint64 i = ${me};
         return Txn.typeEnum() == 1 // pay
-            && sha256(abi.encodePacked(receiver)) == RECEIVER_DIGEST
-            && Group.txnReceiver(i) == address(uint160(0)) == false
+            && sha256(abi.encode(receiver)) == RECEIVER_DIGEST
+            && Group.txnReceiver(i) == receiver
             && Group.txnAmount(i) == AMOUNT
             && Txn.closeRemainderTo() == address(0)
             && Txn.rekeyTo() == address(0)
             && Txn.fee() <= MAX_FEE
             && Txn.firstValid() % PERIOD == 0
-            && Txn.lastValid() <= Txn.firstValid() + 1000
+            && Txn.lastValid() == Txn.firstValid() + ${WINDOW}
             && Txn.lastValid() <= LAST_ROUND
-            && Txn.lease() != bytes32(0);
+            && Txn.lease() == LEASE;
     }
 }
 `;
@@ -199,5 +214,6 @@ export const recurring: Kind = {
   id: 'RecurringPayment', label: 'Recurring payment', file: (o) => `${String(o.name)}.sol`,
   about: 'A standing order: a fixed amount, to one receiver, once per period.',
   api: { print: printRecurring as never, defaults: recurringDefaults },
-  fields: [text('Settings', 'name', 'Name'), text('Payment', 'amount', 'Amount', 'In microAlgos, exactly, per period.'), text('Payment', 'period', 'Period', 'In rounds. A round is about 2.8 seconds: 100,000 rounds is a little over three days.'), text('Limits', 'maxFee', 'Highest fee', 'In microAlgos.'), text('Limits', 'lastRound', 'Last round'), license],
+  sample: { receiver: 'AAALPIHQEMQTFZGOWNXSVL77J6KJA7MZUYI7GJQZZSQFYDSU4FGHYQUKOA' },
+  fields: [text('Settings', 'name', 'Name'), text('Payment', 'receiver', 'Receiver', 'The one address this pays. Fixed in the program.'), text('Payment', 'amount', 'Amount', 'In microAlgos, exactly, per period.'), text('Payment', 'period', 'Period', 'In rounds. A round is about 2.8 seconds: 100,000 rounds is a little over three days.'), text('Limits', 'maxFee', 'Highest fee', 'In microAlgos.'), text('Limits', 'lastRound', 'Last round'), license],
 };

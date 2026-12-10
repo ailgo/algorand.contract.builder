@@ -119,14 +119,18 @@ export const fresh = (): boolean => !!S.compiled && S.compiled.source === curren
 export const artifact = (): Artifact | undefined => (fresh() ? S.compiled!.result.artifacts.find((a) => a.name === S.picked) ?? S.compiled!.result.artifacts.at(-1) : undefined);
 export const work = (): Work => ({ mode: S.mode.id, kind: kind()?.id ?? '', advanced: S.advanced, source: S.advanced ? S.advancedSource : '', opts: opts(), flags: flags() });
 
-/** Regenerates from the options. On invalid options the last valid source stays on screen. */
+/** Regenerates from the options. On invalid options the last valid source of the same kind stays
+ * on screen; another kind's source never does. */
+let printedFor = '';
 export function regenerate(): void {
   if (S.advanced) return;
   const k = kind();
-  if (!k) { S.blockSource = ''; S.errors = {}; return; }
+  if (!k) { S.blockSource = ''; S.errors = {}; printedFor = ''; return; }
   const p = print(k, opts());
   S.errors = p.errors;
-  if (p.source) S.blockSource = p.source;
+  const key = `${S.mode.id}/${k.id}`;
+  if (p.source) { S.blockSource = p.source; printedFor = key; }
+  else if (printedFor !== key) { S.blockSource = `// ${k.label}: fill in the highlighted settings and the source appears here.\n`; printedFor = ''; }
 }
 
 // The frame registers how to redraw; panels ask for it without importing the frame.

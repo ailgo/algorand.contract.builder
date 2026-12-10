@@ -10,7 +10,7 @@ import { compileTs } from '../companion/compile-ts.ts';
 import { ROOT, puyaPath, puyaSolPath, puyaTsPath } from '../companion/toolchain.ts';
 import { SOL_DEFAULTS, TS_DEFAULTS, flagsForMode } from '../shared/flags.ts';
 import { checkProof, isProof, makeProof, type Proof } from '../shared/proof.ts';
-import { print } from '../src/kinds.ts';
+import { print, sampleOf } from '../src/kinds.ts';
 import { MODES } from '../src/modes.ts';
 
 const DIR = join(ROOT, 'public', 'proofs');
@@ -45,7 +45,7 @@ for (const m of MODES) for (const k of m.kinds) {
     console.log(`skipped  ${id}: ${m.compiler} is not on this machine`);
     continue;
   }
-  const opts = structuredClone(k.api.defaults) as Record<string, unknown>;
+  const opts = sampleOf(k);
   const src = print(k, opts);
   const entry = k.file(opts);
   const flags = m.compiler === 'puya-ts' ? { ...TS_DEFAULTS } : { ...flagsForMode(m.id, SOL_DEFAULTS) };

@@ -1,0 +1,42 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "asatoken",
+  "title": "ASA token",
+  "about": "A token on Algorand is a native asset, not a contract. This application creates one and holds its roles, so the rules for sending, freezing and clawback are the code you read here.",
+  "mode": "application",
+  "entry": "Issuer.sol",
+  "sources": {
+    "Issuer.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {Asset} from \"libs/AVM.sol\";\n\n/// @title Issuer: issues the My Token (MYT) asset\n/// @notice The constructor creates a native Algorand asset of 1000000 MYT with 6 decimals\n/// held by this application, which is its manager, reserve, freeze and clawback address.\n/// @dev The application account must hold the asset's minimum balance before the constructor runs,\n/// and the constructor's call must pay the fee of the inner transaction that creates the asset.\ncontract Issuer {\n    address public immutable owner;\n    uint64 public assetId;\n\n    event Issued(uint64 assetId);\n    event Sent(address to, uint64 amount);\n\n    modifier onlyOwner() {\n        require(msg.sender == owner, \"not the owner\");\n        _;\n    }\n\n    constructor() {\n        owner = msg.sender;\n        assetId = Asset.create(1000000000000, 6, \"My Token\", \"MYT\");\n        emit Issued(assetId);\n    }\n\n    /// Send units from this application's holding. The receiver must have opted in to the asset.\n    function send(address to, uint64 amount) external onlyOwner {\n        Asset.transfer(assetId, address(this), to, amount);\n        emit Sent(to, amount);\n    }\n\n    /// What `holder` holds, in base units. Zero when it has not opted in.\n    function balanceOf(address holder) external view returns (uint64) {\n        return Asset.balance(holder, assetId);\n    }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 2,
+    "revertStrings": "default",
+    "storageHash": "keccak",
+    "contractAbi": "arc4",
+    "events": "arc28",
+    "ensureBudget": {},
+    "allowDivergence": []
+  },
+  "toolchain": {
+    "compiler": "puya-sol",
+    "version": "5eed4d440299d930244420621a71035005fbffff",
+    "solc": "0.8.39",
+    "puya": "5.10.1",
+    "binarySha256": "28340d74a5aec970a7054fdef0c66e51e23cd95dd97046a901c2773ec64d8c06"
+  },
+  "programs": [
+    {
+      "contract": "Issuer",
+      "file": "approval.bin",
+      "sha256": "1251efd0f3766a9857aa837c466530d32dbf03b9e2dfed59c8b5ce51e2a356fa",
+      "size": 751
+    },
+    {
+      "contract": "Issuer",
+      "file": "clear.bin",
+      "sha256": "ebf590a0e4e35bf753f533eb6e5a8d40f36b895fea7c7d489a3a0045c011de33",
+      "size": 4
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

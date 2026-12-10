@@ -23,6 +23,8 @@ export type Kind = {
   /** A document served by this site that explains the kind. */
   doc?: string;
   about?: string;
+  /** Settings that fill what the defaults leave empty on purpose: for tests and the shipped proofs. */
+  sample?: Opts;
 };
 
 export const text = (group: string, key: string, label: string, help?: string): Field => ({ key, label, group, type: 'text', help });
@@ -82,6 +84,7 @@ export class Check {
 export const U64 = (1n << 64n) - 1n;
 
 export const defaultsOf = (k: Kind): Opts => structuredClone(k.api.defaults) as Opts;
+export const sampleOf = (k: Kind): Opts => ({ ...defaultsOf(k), ...k.sample });
 export function getOpt(o: Opts, key: string): unknown {
   return key.split('.').reduce<unknown>((v, part) => (v && typeof v === 'object' ? (v as Opts)[part] : undefined), o);
 }

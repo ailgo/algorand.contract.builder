@@ -8,7 +8,7 @@ import { puyaPath, puyaSolPath, puyaTsPath } from '../companion/toolchain.ts';
 import { SOL_DEFAULTS, TS_DEFAULTS, flagsForMode } from '../shared/flags.ts';
 import { checkProof, makeProof } from '../shared/proof.ts';
 import type { CompileRequest, CompileResult } from '../shared/types.ts';
-import { print } from '../src/kinds.ts';
+import { print, sampleOf } from '../src/kinds.ts';
 import { MODES, type Mode } from '../src/modes.ts';
 import type { Kind } from '../src/kinds.ts';
 
@@ -18,7 +18,7 @@ const noSol = SOL ? false : 'puya-sol is not built here (npm run toolchain)';
 const noTs = TS ? false : 'puya-ts is not installed here';
 
 function requestFor(m: Mode, k: Kind, opts?: Record<string, unknown>): CompileRequest {
-  const o = { ...structuredClone(k.api.defaults) as Record<string, unknown>, ...opts };
+  const o = { ...sampleOf(k), ...opts };
   const p = print(k, o);
   assert.deepEqual(p.errors, {});
   const entry = k.file(o);

@@ -94,7 +94,7 @@ export function printConsensus(o: ConsensusOpts = consensusDefaults): string {
     '',
     `    event Moved(uint256 id, uint256 seat, uint256 action, address to, uint256 assetId, uint256 amount, bytes32 signal${ladder ? ', uint256 class' : ''});`,
     '    event Aye(uint256 id, uint256 seat, uint256 count);',
-    '    event Carried(uint256 id, uint256 at);',
+    '    event Carried(uint256 id, uint256 when);',
     '    event Executed(uint256 id);',
     '    event Signalled(uint256 id, bytes32 signal);',
     '',

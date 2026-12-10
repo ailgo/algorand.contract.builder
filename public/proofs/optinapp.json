@@ -1,0 +1,33 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "optinapp",
+  "title": "Opt-in app (local state)",
+  "about": "Local state: each account that opts in gets its own values, and pays their minimum balance itself.",
+  "mode": "native-app",
+  "entry": "Membership.algo.ts",
+  "sources": {
+    "Membership.algo.ts": "// SPDX-License-Identifier: MIT\nimport { Contract, GlobalState, LocalState, Txn, Uint64, abimethod, type uint64 } from '@algorandfoundation/algorand-typescript'\n\n/**\n * Membership: per-account state.\n *\n * An account opts in to the application, which sets aside local state for it: the account, not the\n * application, holds the minimum balance for that state. Each member has a count only it can raise.\n */\nexport class Membership extends Contract {\n  /** How many accounts are opted in. */\n  members = GlobalState<uint64>({ initialValue: Uint64(0) })\n  /** The sum of every member's count. */\n  total = GlobalState<uint64>({ initialValue: Uint64(0) })\n  /** This account's count. */\n  count = LocalState<uint64>()\n\n  /** Join: sent as an OptIn call. */\n  @abimethod({ allowActions: 'OptIn' })\n  join(): void {\n    this.count(Txn.sender).value = Uint64(0)\n    this.members.value = this.members.value + 1\n  }\n\n  /** Raise the sender's own count. The sender must have joined. */\n  add(amount: uint64): uint64 {\n    const next: uint64 = this.count(Txn.sender).value + amount\n    this.count(Txn.sender).value = next\n    this.total.value = this.total.value + amount\n    return next\n  }\n\n  @abimethod({ readonly: true })\n  countOf(): uint64 {\n    return this.count(Txn.sender).value\n  }\n\n  /** Leave: sent as a CloseOut call. The account's local state is removed and its minimum balance freed. */\n  @abimethod({ allowActions: 'CloseOut' })\n  leave(): void {\n    this.total.value = this.total.value - this.count(Txn.sender).value\n    this.members.value = this.members.value - 1\n  }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 1
+  },
+  "toolchain": {
+    "compiler": "puya-ts",
+    "version": "1.3.1"
+  },
+  "programs": [
+    {
+      "contract": "Membership",
+      "file": "approval.bin",
+      "sha256": "7232e6f3f4642cff43ff913bdfe7584fd1371bc24858601250fb3e912c63e53b",
+      "size": 225
+    },
+    {
+      "contract": "Membership",
+      "file": "clear.bin",
+      "sha256": "ed90f0d2da1f1d1abd773c45230651a292a90edbc12a7bf859a493a12a640ce7",
+      "size": 4
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

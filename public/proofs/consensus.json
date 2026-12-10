@@ -1,0 +1,42 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "consensus",
+  "title": "Consensus",
+  "about": "Motions carried by M of N seats, acting from the application's own account.",
+  "mode": "application",
+  "entry": "Consensus.sol",
+  "sources": {
+    "Consensus.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {Asset} from \"libs/AVM.sol\";\n\n/// @title Consensus: consensus 2:3, majority\n/// @notice 3 seats. A motion carries when 2 of 3 say aye.\n/// @dev Seats, thresholds and delays are fixed at creation: no owner, no upgrade, no setter. To change\n/// any of them, deploy another and move there by motions of this one. A seat is named by its number,\n/// from 0, and a caller says which seat it holds: the contract checks that, so nothing is searched.\n/// A motion is one of four actions this application takes from its own account: pay Algos, opt in to\n/// an asset, transfer an asset, or signal. The mover's aye is counted when the motion is moved.\n/// Time is the timestamp of the previous block. Amounts are microAlgos or base units of the asset.\ncontract Consensus {\n    uint256 public constant SEATS = 3;\n    uint256 public constant NEEDS = 2;\n    uint256 public constant DELAY = 0;\n\n    uint256 public constant PAY = 0;\n    uint256 public constant OPT_IN = 1;\n    uint256 public constant ASSET = 2;\n    uint256 public constant SIGNAL = 3;\n\n    struct Motion {\n        uint256 action;\n        address to;\n        uint256 assetId;\n        uint256 amount;\n        bytes32 signal;\n        uint256 ayes; // one bit for each seat that said aye\n        uint256 count;\n        uint256 carriedAt; // 0 until carried\n        uint256 executed;\n    }\n\n    address[3] public seats;\n    Motion[] private _motions;\n\n    event Moved(uint256 id, uint256 seat, uint256 action, address to, uint256 assetId, uint256 amount, bytes32 signal);\n    event Aye(uint256 id, uint256 seat, uint256 count);\n    event Carried(uint256 id, uint256 when);\n    event Executed(uint256 id);\n    event Signalled(uint256 id, bytes32 signal);\n\n    /// @param seats_ The account of each seat, in order. An account listed twice holds two seats.\n    constructor(address[] memory seats_) {\n        require(seats_.length == SEATS, \"wrong number of seats\");\n        for (uint256 i = 0; i < SEATS; i++) {\n            require(seats_[i] != address(0), \"empty seat\");\n            seats[i] = seats_[i];\n        }\n    }\n\n    modifier holds(uint256 seat) {\n        require(seat < SEATS && seats[seat] == msg.sender, \"not your seat\");\n        _;\n    }\n\n    /// Move a motion from `seat`. Returns its number.\n    function move(uint256 seat, uint256 action, address to, uint64 assetId, uint64 amount, bytes32 signal) external holds(seat) returns (uint256 id) {\n        require(action <= SIGNAL, \"no such action\");\n        id = _motions.length;\n        _motions.push();\n        Motion storage m = _motions[id];\n        m.action = action;\n        m.to = to;\n        m.assetId = assetId;\n        m.amount = amount;\n        m.signal = signal;\n        m.ayes = 1 << seat;\n        m.count = 1;\n        emit Moved(id, seat, action, to, assetId, amount, signal);\n        if (NEEDS == 1) {\n            m.carriedAt = block.timestamp;\n            emit Carried(id, block.timestamp);\n        }\n    }\n\n    /// Say aye to motion `id` from `seat`.\n    function aye(uint256 id, uint256 seat) external holds(seat) {\n        Motion storage m = _motions[id];\n        require(m.carriedAt == 0, \"already carried\");\n        uint256 bit = 1 << seat;\n        require((m.ayes & bit) == 0, \"already said aye\");\n        m.ayes |= bit;\n        m.count += 1;\n        emit Aye(id, seat, m.count);\n        if (m.count >= NEEDS) {\n            m.carriedAt = block.timestamp;\n            emit Carried(id, block.timestamp);\n        }\n    }\n\n    /// Carry out a carried motion. Anyone may send this; the caller pays the inner transaction's fee.\n    function execute(uint256 id) external {\n        Motion storage m = _motions[id];\n        require(m.carriedAt != 0, \"not carried\");\n        require(block.timestamp >= m.carriedAt + DELAY, \"still waiting\");\n        require(m.executed == 0, \"already executed\");\n        m.executed = 1;\n        if (m.action == PAY) {\n            payable(m.to).transfer(m.amount);\n        } else if (m.action == OPT_IN) {\n            Asset.optIn(uint64(m.assetId));\n        } else if (m.action == ASSET) {\n            Asset.transfer(uint64(m.assetId), address(this), m.to, uint64(m.amount));\n        } else {\n            emit Signalled(id, m.signal);\n        }\n        emit Executed(id);\n    }\n\n    function motions() external view returns (uint256) {\n        return _motions.length;\n    }\n\n    function motion(uint256 id) external view returns (uint256 action, address to, uint256 assetId, uint256 amount, bytes32 signal, uint256 count, uint256 carriedAt, uint256 executed) {\n        Motion storage m = _motions[id];\n        return (m.action, m.to, m.assetId, m.amount, m.signal, m.count, m.carriedAt, m.executed);\n    }\n\n    function saidAye(uint256 id, uint256 seat) external view returns (bool) {\n        return (_motions[id].ayes & (1 << seat)) != 0;\n    }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 2,
+    "revertStrings": "default",
+    "storageHash": "keccak",
+    "contractAbi": "arc4",
+    "events": "arc28",
+    "ensureBudget": {},
+    "allowDivergence": []
+  },
+  "toolchain": {
+    "compiler": "puya-sol",
+    "version": "5eed4d440299d930244420621a71035005fbffff",
+    "solc": "0.8.39",
+    "puya": "5.10.1",
+    "binarySha256": "28340d74a5aec970a7054fdef0c66e51e23cd95dd97046a901c2773ec64d8c06"
+  },
+  "programs": [
+    {
+      "contract": "Consensus",
+      "file": "approval.bin",
+      "sha256": "0d7faee77aae2b25ba51c45b9d6456071dd5467239ef76e2244e9b852a22f553",
+      "size": 2821
+    },
+    {
+      "contract": "Consensus",
+      "file": "clear.bin",
+      "sha256": "ebf590a0e4e35bf753f533eb6e5a8d40f36b895fea7c7d489a3a0045c011de33",
+      "size": 4
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

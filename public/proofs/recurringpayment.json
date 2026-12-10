@@ -1,0 +1,36 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "recurringpayment",
+  "title": "Recurring payment",
+  "about": "A standing order: a fixed amount, to one receiver, once per period.",
+  "mode": "logicsig-delegated",
+  "entry": "RecurringPayment.sol",
+  "sources": {
+    "RecurringPayment.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {LogicSig, Txn, Group} from \"libs/AVM.sol\";\n\n/// @title RecurringPayment: lets one receiver collect a fixed payment once per period\n/// @notice Approves a payment of exactly AMOUNT microAlgos from the signing account to\n/// AAALPIHQEMQTFZGOWNXSVL77J6KJA7MZUYI7GJQZZSQFYDSU4FGHYQUKOA\n/// and to no one else. The receiver's address is given as the argument and must hash (SHA-256)\n/// to RECEIVER_DIGEST.\n/// @dev One payment per window of PERIOD rounds, and this is how: the payment must start on a\n/// multiple of PERIOD, stay valid for exactly 1000 rounds, and carry the lease LEASE. The network\n/// refuses a second transaction from the same account with the same lease until the first one's\n/// last valid round has passed, and by then a transaction starting on that multiple is no longer\n/// valid. \"Exactly\" matters: a shorter validity would free the lease early, inside the window.\n/// Every standing order signed by one account needs a LEASE of its own.\n/// The receiver must collect within the first 1000 rounds of a window, or that window's payment is missed.\ncontract RecurringPayment is LogicSig {\n    bytes32 constant RECEIVER_DIGEST = 0x1f172ad16d54f626fe12fc123f5ae0ed08538ec82ae6b5e233af9764a327ce70;\n    bytes32 constant LEASE = 0x1f172ad16d54f626fe12fc123f5ae0ed08538ec82ae6b5e233af9764a327ce70;\n    uint64 constant AMOUNT = 1000000;\n    uint64 constant PERIOD = 100000;\n    uint64 constant MAX_FEE = 1000;\n    uint64 constant LAST_ROUND = 60000000;\n\n    function approve(address receiver) external view logicsig returns (bool) {\n        uint64 i = Txn.groupIndex();\n        return Txn.typeEnum() == 1 // pay\n            && sha256(abi.encode(receiver)) == RECEIVER_DIGEST\n            && Group.txnReceiver(i) == receiver\n            && Group.txnAmount(i) == AMOUNT\n            && Txn.closeRemainderTo() == address(0)\n            && Txn.rekeyTo() == address(0)\n            && Txn.fee() <= MAX_FEE\n            && Txn.firstValid() % PERIOD == 0\n            && Txn.lastValid() == Txn.firstValid() + 1000\n            && Txn.lastValid() <= LAST_ROUND\n            && Txn.lease() == LEASE;\n    }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 2,
+    "revertStrings": "default",
+    "storageHash": "keccak",
+    "contractAbi": "arc4",
+    "events": "arc28",
+    "ensureBudget": {},
+    "allowDivergence": []
+  },
+  "toolchain": {
+    "compiler": "puya-sol",
+    "version": "5eed4d440299d930244420621a71035005fbffff",
+    "solc": "0.8.39",
+    "puya": "5.10.1",
+    "binarySha256": "28340d74a5aec970a7054fdef0c66e51e23cd95dd97046a901c2773ec64d8c06"
+  },
+  "programs": [
+    {
+      "contract": "RecurringPayment",
+      "file": "bin",
+      "sha256": "60a7de11a887a70c1775fcde88e7b650f4974371a15011cc7deea2613535b961",
+      "size": 212
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

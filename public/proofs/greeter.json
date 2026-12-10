@@ -1,0 +1,42 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "greeter",
+  "title": "Storage",
+  "about": "Text in storage. The application account pays for the box that holds it, so a longer greeting needs a larger balance.",
+  "mode": "application",
+  "entry": "Greeter.sol",
+  "sources": {
+    "Greeter.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\n/// @title Greeter: a line of text its owner can change\ncontract Greeter {\n    string public greeting = \"Hello, Algorand\";\n    address public immutable owner;\n\n    event Changed(string greeting);\n\n    constructor() {\n        owner = msg.sender;\n    }\n\n    function setGreeting(string calldata to) external {\n        require(msg.sender == owner, \"not the owner\");\n        greeting = to;\n        emit Changed(to);\n    }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 2,
+    "revertStrings": "default",
+    "storageHash": "keccak",
+    "contractAbi": "arc4",
+    "events": "arc28",
+    "ensureBudget": {},
+    "allowDivergence": []
+  },
+  "toolchain": {
+    "compiler": "puya-sol",
+    "version": "5eed4d440299d930244420621a71035005fbffff",
+    "solc": "0.8.39",
+    "puya": "5.10.1",
+    "binarySha256": "28340d74a5aec970a7054fdef0c66e51e23cd95dd97046a901c2773ec64d8c06"
+  },
+  "programs": [
+    {
+      "contract": "Greeter",
+      "file": "approval.bin",
+      "sha256": "cb378c2fe5f74260feb1bebcc2b843db20c0fb050a21c8935205fa27dfefd149",
+      "size": 1549
+    },
+    {
+      "contract": "Greeter",
+      "file": "clear.bin",
+      "sha256": "ebf590a0e4e35bf753f533eb6e5a8d40f36b895fea7c7d489a3a0045c011de33",
+      "size": 4
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

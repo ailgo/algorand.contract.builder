@@ -1,0 +1,42 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "counter",
+  "title": "Counter",
+  "about": "A count kept in a box, a constructor argument, an event and a method that returns a value: every part of the deploy and call flow in one small contract.",
+  "mode": "application",
+  "entry": "Counter.sol",
+  "sources": {
+    "Counter.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\n/// @title Counter: a count anyone can raise\n/// @dev On Algorand the constructor runs in a second call, __postInit(start), which only the\n/// creator can send and only once. Until then every other call is refused.\ncontract Counter {\n    uint256 public count;\n    address public immutable owner;\n\n    event Incremented(address caller, uint256 count);\n\n    constructor(uint256 start) {\n        count = start;\n        owner = msg.sender;\n    }\n\n    function increment(uint256 amount) external returns (uint256) {\n        count += amount;\n        emit Incremented(msg.sender, count);\n        return count;\n    }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 2,
+    "revertStrings": "default",
+    "storageHash": "keccak",
+    "contractAbi": "arc4",
+    "events": "arc28",
+    "ensureBudget": {},
+    "allowDivergence": []
+  },
+  "toolchain": {
+    "compiler": "puya-sol",
+    "version": "5eed4d440299d930244420621a71035005fbffff",
+    "solc": "0.8.39",
+    "puya": "5.10.1",
+    "binarySha256": "28340d74a5aec970a7054fdef0c66e51e23cd95dd97046a901c2773ec64d8c06"
+  },
+  "programs": [
+    {
+      "contract": "Counter",
+      "file": "approval.bin",
+      "sha256": "f0e4208530a8c56df3328b8ce450a6c8f490bcd128c989b776ccff7085c5a330",
+      "size": 428
+    },
+    {
+      "contract": "Counter",
+      "file": "clear.bin",
+      "sha256": "ebf590a0e4e35bf753f533eb6e5a8d40f36b895fea7c7d489a3a0045c011de33",
+      "size": 4
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

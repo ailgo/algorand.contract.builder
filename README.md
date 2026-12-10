@@ -6,15 +6,16 @@ It is [contract.builder](https://github.com/AgenticPlace/contract.builder) joine
 
 > **puya-sol is pre-release and has not been audited.** Solidity compiled by it does not behave exactly as it does on an EVM chain. An application compiled from Solidity can never be updated or deleted. Use TestNet until you have read the contract's TEAL and tested it. MainNet is off until you tick a box that says so.
 
-## Status: v0.0.1
+## Status
 
-A first cut. What has and has not been run by its authors:
+Early. What has and has not been run by its authors (Ubuntu 24.04, g++ 13.3, puya-sol `5eed4d44`, solc 0.8.39, Puya 5.10.1, puya-ts 1.3.1):
 
-- **Run:** the page in every mode; the companion and its request guards; the Native mode end to end through puya-ts 1.3.1 on Puya 5.10.1 (compile from the page and from `acb`, identical hashes); `acb simulate` of an application create against TestNet; `acb verify` against a live TestNet application; the offline tests.
-- **Not yet run:** any Solidity compile. `scripts/toolchain.mjs` passes its checks and the pinned puya-sol configures, but its build had not finished when this version was cut, so the Solidity kinds, the reading of the compiler's output manifest, and the shipped proofs are unverified. Expect fixes.
-- **Not yet run:** any signed transaction. Deploys, calls and wallet signing have been built and simulated where a simulation was possible, never sent.
-- Consensus at 12:13 and 51:100 has not been measured against the size and opcode limits.
+- **Run:** `npm run toolchain` end to end. Every built-in kind compiles, within the size limits, from the page and from `acb`; so does every Consensus ratio from 1:1 to 51:100 (about 3 KB each). Two compiles of one source give the same bytes. The 13 proofs in `public/proofs` prove again from their sources (`npm run proofs:check`).
+- **Run against TestNet, by simulation only:** the create of an application compiled from Solidity and of a native one; `acb verify` against a live application; and the recurring payment logic signature, which approves its one payment and refuses nine near-misses (another receiver, a larger amount, a shorter validity, another lease, a close-out, a rekey and so on: `ACB_NET_TESTS=1 npm test`).
+- **Not yet run: any signed transaction.** Deploys, calls, asset actions and wallet signing are built, and simulated where a simulation is possible. The second step of a Solidity deploy (fund, then `__postInit`) cannot be simulated before the application exists, so its first real run is yours. Use TestNet.
+- The opcode cost of the Consensus constructor at 13 and 100 seats has not been measured.
 - It uses algosdk alone; algokit-utils is not a dependency.
+- Tag `v0.0.1` was cut before the compiler had finished building; everything above describes `main`.
 
 ## The modes
 
@@ -28,7 +29,7 @@ Algorand has more than one thing it calls a contract. Each has a mode.
 | Asset (ASA) | A token made by one transaction. Nothing to compile | a form | none |
 | Native application | An application with what Solidity cannot express here: opt-in and per-account state, update and delete | Algorand TypeScript | puya-ts |
 
-Kinds that ship: Counter, Storage, ASA issuer, Vault and Consensus (applications); HashLock, AsaOptIn, LowFeeOnly and CallOneApp (logic signatures); Membership, Managed and a blank contract (native).
+Kinds that ship: Counter, Storage, ASA issuer, Vault and Consensus (applications); HashLock, AsaOptIn, LowFeeOnly, CallOneApp and RecurringPayment (logic signatures); Membership, Managed and a blank contract (native).
 
 ## Start
 
@@ -104,7 +105,7 @@ From a terminal, `acb deploy` signs with `ALGORAND_DEPLOYER_MNEMONIC` on `ALGORA
 npm test
 ```
 
-Offline tests always run. Tests that need a compiler are skipped, by name, where it is not installed.
+Offline tests always run. Tests that need a compiler are skipped, by name, where it is not installed. `ACB_NET_TESTS=1` adds the ones that ask TestNet, by simulation. `npm run proofs` writes the shipped proofs again; `npm run proofs:check` proves them.
 
 ## Layout
 

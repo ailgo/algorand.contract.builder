@@ -1,0 +1,36 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "hashlock",
+  "title": "Hash lock",
+  "about": "An account opened by a preimage.",
+  "mode": "logicsig-account",
+  "entry": "HashLock.sol",
+  "sources": {
+    "HashLock.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {LogicSig, Txn} from \"libs/AVM.sol\";\n\n/// @title HashLock: an account that pays whoever knows a secret\n/// @notice Approves a payment from this account when the first argument hashes (SHA-256) to DIGEST.\n/// The payment may not close the account or rekey it, and its fee is capped.\n/// @dev The preimage is public the moment it is used: this account is spent by the first\n/// transaction that reveals it, and anyone watching can race that transaction.\ncontract HashLock is LogicSig {\n    bytes32 constant DIGEST = 0x41ef4bb0b23661e66301aac36066912dac037827b4ae63a7b1165a5aa93ed4eb;\n    uint64 constant MAX_FEE = 2000;\n\n    function approve(bytes memory preimage) external view logicsig returns (bool) {\n        return Txn.typeEnum() == 1 // pay\n            && Txn.closeRemainderTo() == address(0)\n            && Txn.rekeyTo() == address(0)\n            && Txn.fee() <= MAX_FEE\n            && sha256(preimage) == DIGEST;\n    }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 2,
+    "revertStrings": "default",
+    "storageHash": "keccak",
+    "contractAbi": "arc4",
+    "events": "arc28",
+    "ensureBudget": {},
+    "allowDivergence": []
+  },
+  "toolchain": {
+    "compiler": "puya-sol",
+    "version": "5eed4d440299d930244420621a71035005fbffff",
+    "solc": "0.8.39",
+    "puya": "5.10.1",
+    "binarySha256": "28340d74a5aec970a7054fdef0c66e51e23cd95dd97046a901c2773ec64d8c06"
+  },
+  "programs": [
+    {
+      "contract": "HashLock",
+      "file": "bin",
+      "sha256": "1cca286389953353593a40b6b25de1984576a953416914bbcd4fc65c9904ac01",
+      "size": 135
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

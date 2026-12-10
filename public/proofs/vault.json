@@ -1,0 +1,42 @@
+{
+  "format": "algorand.contract.builder/proof/1",
+  "id": "vault",
+  "title": "Owned vault",
+  "about": "Payments in and out of an application account: the payable convention and inner payments.",
+  "mode": "application",
+  "entry": "Vault.sol",
+  "sources": {
+    "Vault.sol": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\n/// @title Vault: Algos anyone can deposit and the owner can withdraw\n/// @dev msg.value is in microAlgos. A deposit is a payment to the application account placed\n/// immediately before the call, in the same group. A withdrawal is an inner payment, whose fee\n/// the caller's transaction pays.\ncontract Vault {\n    address public immutable owner;\n    uint256 public deposited;\n\n    event Deposited(address from, uint256 amount);\n    event Withdrawn(address to, uint256 amount);\n\n    constructor() {\n        owner = msg.sender;\n    }\n\n    function deposit() external payable {\n        deposited += msg.value;\n        emit Deposited(msg.sender, msg.value);\n    }\n\n    function withdraw(address payable to, uint256 amount) external {\n        require(msg.sender == owner, \"not the owner\");\n        deposited -= amount;\n        to.transfer(amount);\n        emit Withdrawn(to, amount);\n    }\n}\n"
+  },
+  "flags": {
+    "optimizationLevel": 2,
+    "revertStrings": "default",
+    "storageHash": "keccak",
+    "contractAbi": "arc4",
+    "events": "arc28",
+    "ensureBudget": {},
+    "allowDivergence": []
+  },
+  "toolchain": {
+    "compiler": "puya-sol",
+    "version": "5eed4d440299d930244420621a71035005fbffff",
+    "solc": "0.8.39",
+    "puya": "5.10.1",
+    "binarySha256": "28340d74a5aec970a7054fdef0c66e51e23cd95dd97046a901c2773ec64d8c06"
+  },
+  "programs": [
+    {
+      "contract": "Vault",
+      "file": "approval.bin",
+      "sha256": "7800b395f95de81483daa6e8d40821a57fab8fe8b08cf7b18082a375d71e312a",
+      "size": 710
+    },
+    {
+      "contract": "Vault",
+      "file": "clear.bin",
+      "sha256": "ebf590a0e4e35bf753f533eb6e5a8d40f36b895fea7c7d489a3a0045c011de33",
+      "size": 4
+    }
+  ],
+  "provenance": "Printed by algorand.contract.builder from this kind's default settings."
+}

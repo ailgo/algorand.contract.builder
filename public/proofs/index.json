@@ -1,1 +1,106 @@
-[]
+[
+  {
+    "id": "counter",
+    "title": "Counter",
+    "about": "A count kept in a box, a constructor argument, an event and a method that returns a value: every part of the deploy and call flow in one small contract.",
+    "mode": "application",
+    "compiler": "puya-sol",
+    "bytes": 432
+  },
+  {
+    "id": "greeter",
+    "title": "Storage",
+    "about": "Text in storage. The application account pays for the box that holds it, so a longer greeting needs a larger balance.",
+    "mode": "application",
+    "compiler": "puya-sol",
+    "bytes": 1553
+  },
+  {
+    "id": "asatoken",
+    "title": "ASA token",
+    "about": "A token on Algorand is a native asset, not a contract. This application creates one and holds its roles, so the rules for sending, freezing and clawback are the code you read here.",
+    "mode": "application",
+    "compiler": "puya-sol",
+    "bytes": 755
+  },
+  {
+    "id": "vault",
+    "title": "Owned vault",
+    "about": "Payments in and out of an application account: the payable convention and inner payments.",
+    "mode": "application",
+    "compiler": "puya-sol",
+    "bytes": 714
+  },
+  {
+    "id": "consensus",
+    "title": "Consensus",
+    "about": "Motions carried by M of N seats, acting from the application's own account.",
+    "mode": "application",
+    "compiler": "puya-sol",
+    "bytes": 2825
+  },
+  {
+    "id": "hashlock",
+    "title": "Hash lock",
+    "about": "An account opened by a preimage.",
+    "mode": "logicsig-account",
+    "compiler": "puya-sol",
+    "bytes": 135
+  },
+  {
+    "id": "asaoptin",
+    "title": "Asset opt-in only",
+    "about": "An account that can receive one asset and can never spend it.",
+    "mode": "logicsig-account",
+    "compiler": "puya-sol",
+    "bytes": 109
+  },
+  {
+    "id": "lowfeeonly",
+    "title": "Fee cap (unsafe example)",
+    "about": "The minimal program, to read. It approves anything with a low fee.",
+    "mode": "logicsig-account",
+    "compiler": "puya-sol",
+    "bytes": 8
+  },
+  {
+    "id": "calloneapp",
+    "title": "Call one application",
+    "about": "A session key for one application.",
+    "mode": "logicsig-delegated",
+    "compiler": "puya-sol",
+    "bytes": 98
+  },
+  {
+    "id": "recurringpayment",
+    "title": "Recurring payment",
+    "about": "A standing order: a fixed amount, to one receiver, once per period.",
+    "mode": "logicsig-delegated",
+    "compiler": "puya-sol",
+    "bytes": 212
+  },
+  {
+    "id": "optinapp",
+    "title": "Opt-in app (local state)",
+    "about": "Local state: each account that opts in gets its own values, and pays their minimum balance itself.",
+    "mode": "native-app",
+    "compiler": "puya-ts",
+    "bytes": 229
+  },
+  {
+    "id": "updatableapp",
+    "title": "Updatable / deletable app",
+    "about": "An application whose creator can replace its programs or remove it. An application compiled from Solidity can do neither.",
+    "mode": "native-app",
+    "compiler": "puya-ts",
+    "bytes": 159
+  },
+  {
+    "id": "blankapp",
+    "title": "ARC-4 contract",
+    "about": "The smallest Algorand TypeScript contract.",
+    "mode": "native-app",
+    "compiler": "puya-ts",
+    "bytes": 91
+  }
+]
