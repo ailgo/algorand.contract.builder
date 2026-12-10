@@ -206,8 +206,16 @@ constructor; the storage helpers were read as far as the slots each route touche
 
 - **A motion never expires and cannot be withdrawn**, and an aye cannot be taken back. A motion
   short of its threshold stays open to ayes for good; a carried motion can be executed by anyone at
-  any later time, when the circumstances that carried it may have changed. Keep the delay above 0
-  where that matters, execute what carries, and treat an open motion as a standing offer.
+  any later time, when the circumstances that carried it may have changed. **Since this reading,**
+  Consensus has two options, off by default so the default program is unchanged: an expiry (a
+  motion must carry within it of being moved and be executed within it of when it may be) and
+  withdrawal of an aye before a motion carries. Their TEAL was read in 2:3 with a 7-day delay and a
+  30-day expiry: the motion's stride grows to ten slots for `movedAt`; `aye` refuses after `movedAt +
+  EXPIRY`; `execute` refuses after `carriedAt + DELAY + EXPIRY`, both sums checked; `withdraw` checks
+  the seat, that the motion has not carried and that the seat's bit is set, clears that bit alone
+  (the mask is widened to 32 bytes before it is inverted) and lowers the count with an underflow
+  check. Every ratio and the ladder compile with both on, the largest in 3,578 bytes. Not yet run on
+  a network.
 - **Seats are fixed for good.** If enough seat keys are lost that fewer than `NEEDS` remain, nothing
   in the account can move again. 3:3 locks on the loss of a single key.
 - **Time is the previous block's timestamp**, which a block proposer sets within the network's

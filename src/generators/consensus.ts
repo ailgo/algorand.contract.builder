@@ -9,7 +9,7 @@
 // Algorand a failed inner call aborts the whole transaction, hand-packed calldata rarely reaches an
 // ARC-4 method, and the caller must name every application and box the callee touches. So a motion
 // here is one of four typed actions: pay Algos, opt in to an asset, transfer an asset, or signal.
-import { Check, license, pick, text, type Choice, type Kind } from '../kinds.ts';
+import { Check, bool, license, pick, text, type Choice, type Kind } from '../kinds.ts';
 import { MBR_ACCOUNT, solAppFunding } from '../../shared/limits.ts';
 
 export const RATIOS = ['1:1', '1:2', '2:2', '1:3', '2:3', '3:3', '12:13', '51:100'] as const;
@@ -27,8 +27,9 @@ export const LADDER = [
 ] as const;
 export const DELAYS = ['none', '1', '3', '7', '14', 'class'] as const;
 
-export type ConsensusOpts = { name: string; motion: Ratio | 'ladder'; delay: (typeof DELAYS)[number]; info: { license: string } };
-export const consensusDefaults: ConsensusOpts = { name: 'Consensus', motion: '2:3', delay: 'none', info: { license: 'MIT' } };
+export const EXPIRIES = ['none', '7', '30', '90', '365'] as const;
+export type ConsensusOpts = { name: string; motion: Ratio | 'ladder'; delay: (typeof DELAYS)[number]; expiry?: (typeof EXPIRIES)[number]; withdraw?: boolean; info: { license: string } };
+export const consensusDefaults: ConsensusOpts = { name: 'Consensus', motion: '2:3', delay: 'none', expiry: 'none', withdraw: false, info: { license: 'MIT' } };
 
 export const seatsOf = (motion: string): number => (motion === 'ladder' ? 3 : Number(motion.split(':')[1]));
 
@@ -39,6 +40,10 @@ export function printConsensus(o: ConsensusOpts = consensusDefaults): string {
   if (!ladder && !(RATIOS as readonly string[]).includes(o.motion)) c.errors.motion = 'Choose one of the motions.';
   if (!(DELAYS as readonly string[]).includes(o.delay)) c.errors.delay = 'Choose a delay.';
   else if (!ladder && o.delay === 'class') c.errors.delay = 'Delays by class belong to the ladder. A single motion has one delay.';
+  const expiry = o.expiry ?? 'none';
+  if (!(EXPIRIES as readonly string[]).includes(expiry)) c.errors.expiry = 'Choose an expiry.';
+  const expires = expiry !== 'none';
+  const withdraw = o.withdraw === true;
   const lic = c.license(o);
   c.done();
 
@@ -66,9 +71,13 @@ export function printConsensus(o: ConsensusOpts = consensusDefaults): string {
     '/// A motion is one of four actions this application takes from its own account: pay Algos, opt in to',
     '/// an asset, transfer an asset, or signal. The mover\'s aye is counted when the motion is moved.',
     '/// Time is the timestamp of the previous block. Amounts are microAlgos or base units of the asset.',
+    ...(expires ? [`/// A motion expires: it must carry within EXPIRY of being moved, and be executed within EXPIRY of`,
+      '/// the moment it may be. An expired motion can never carry or be executed; move it again.'] : []),
+    ...(withdraw ? ['/// Until a motion carries, a seat may withdraw its aye, the mover\'s included.'] : []),
     `contract ${name} {`,
     `    uint256 public constant SEATS = ${n};`);
   if (!ladder) p(`    uint256 public constant NEEDS = ${m};`, `    uint256 public constant DELAY = ${secs(fixedDays)};`);
+  if (expires) p(`    uint256 public constant EXPIRY = ${expiry} days;`);
   p('',
     '    uint256 public constant PAY = 0;',
     '    uint256 public constant OPT_IN = 1;',
@@ -87,6 +96,7 @@ export function printConsensus(o: ConsensusOpts = consensusDefaults): string {
     '        uint256 count;',
     '        uint256 carriedAt; // 0 until carried',
     '        uint256 executed;',
+    ...(expires ? ['        uint256 movedAt;'] : []),
     '    }',
     '',
     `    address[${n}] public seats;`,
@@ -97,6 +107,7 @@ export function printConsensus(o: ConsensusOpts = consensusDefaults): string {
     '    event Carried(uint256 id, uint256 when);',
     '    event Executed(uint256 id);',
     '    event Signalled(uint256 id, bytes32 signal);',
+    ...(withdraw ? ['    event Withdrawn(uint256 id, uint256 seat, uint256 count);'] : []),
     '',
     '    /// @param seats_ The account of each seat, in order. An account listed twice holds two seats.',
     '    constructor(address[] memory seats_) {',
@@ -143,6 +154,7 @@ export function printConsensus(o: ConsensusOpts = consensusDefaults): string {
     ...(ladder ? ['        m.class = class;'] : []),
     '        m.ayes = 1 << seat;',
     '        m.count = 1;',
+    ...(expires ? ['        m.movedAt = block.timestamp;'] : []),
     `        emit Moved(id, seat, action, to, assetId, amount, signal${ladder ? ', class' : ''});`,
     `        if (${need} == 1) {`,
     '            m.carriedAt = block.timestamp;',
@@ -154,6 +166,7 @@ export function printConsensus(o: ConsensusOpts = consensusDefaults): string {
     '    function aye(uint256 id, uint256 seat) external holds(seat) {',
     '        Motion storage m = _motions[id];',
     '        require(m.carriedAt == 0, "already carried");',
+    ...(expires ? ['        require(block.timestamp < m.movedAt + EXPIRY, "expired");'] : []),
     '        uint256 bit = 1 << seat;',
     '        require((m.ayes & bit) == 0, "already said aye");',
     '        m.ayes |= bit;',
@@ -165,11 +178,23 @@ export function printConsensus(o: ConsensusOpts = consensusDefaults): string {
     '        }',
     '    }',
     '',
+    ...(withdraw ? ['    /// Withdraw `seat`\'s aye from motion `id`, before it carries.',
+      '    function withdraw(uint256 id, uint256 seat) external holds(seat) {',
+      '        Motion storage m = _motions[id];',
+      '        require(m.carriedAt == 0, "already carried");',
+      '        uint256 bit = 1 << seat;',
+      '        require((m.ayes & bit) != 0, "no aye to withdraw");',
+      '        m.ayes &= ~bit;',
+      '        m.count -= 1;',
+      '        emit Withdrawn(id, seat, m.count);',
+      '    }',
+      ''] : []),
     '    /// Carry out a carried motion. Anyone may send this; the caller pays the inner transaction\'s fee.',
     '    function execute(uint256 id) external {',
     '        Motion storage m = _motions[id];',
     '        require(m.carriedAt != 0, "not carried");',
     `        require(block.timestamp >= m.carriedAt + ${delay}, "still waiting");`,
+    ...(expires ? [`        require(block.timestamp < m.carriedAt + ${delay} + EXPIRY, "expired");`] : []),
     '        require(m.executed == 0, "already executed");',
     '        m.executed = 1;',
     '        if (m.action == PAY) {',
@@ -196,6 +221,12 @@ export function printConsensus(o: ConsensusOpts = consensusDefaults): string {
     '    function saidAye(uint256 id, uint256 seat) external view returns (bool) {',
     '        return (_motions[id].ayes & (1 << seat)) != 0;',
     '    }',
+    ...(expires ? ['',
+      '    /// When motion `id` stops being able to carry (if it has not) or to be executed (if it has).',
+      '    function expiresAt(uint256 id) external view returns (uint256) {',
+      '        Motion storage m = _motions[id];',
+      `        return m.carriedAt == 0 ? m.movedAt + EXPIRY : m.carriedAt + ${delay} + EXPIRY;`,
+      '    }'] : []),
     '}', '');
   return L.join('\n');
 }
@@ -214,6 +245,9 @@ export const consensus: Kind = {
     ], 'M:N, M seats of N. 1:1 is one director. 1:2 and 1:3 are authority diffused: any seat acts alone. 2:2 and 3:3 need everyone. 2:3 is the majority. 12:13 is the council of thirteen held at twelve. 51:100 is democracy. The ladder holds three seats and takes the threshold from the class of each motion: operational 1:3, strategic and economic 2:3, constitutional 3:3.'),
     pick('Motion', 'delay', 'Wait before execution', DELAYS.map((d): Choice => [d === 'none' ? 'None' : d === 'class' ? 'By class: 1 · 7 · 3 · 14 days (ladder)' : `${d} day${d === '1' ? '' : 's'}`, d]),
       'A carried motion can be executed only after this long. It is notice, not a veto: nothing can stop a carried motion.'),
+    pick('Motion', 'expiry', 'Expiry', EXPIRIES.map((d): Choice => [d === 'none' ? 'Never' : `${d} days`, d]),
+      'A motion must carry within this long of being moved, and be executed within this long of the moment it may be. Never: a motion stays open, and a carried motion can be executed at any later time.'),
+    bool('Motion', 'withdraw', 'A seat may withdraw its aye', 'Until a motion carries, a seat can take back its aye.'),
     license,
   ],
 };

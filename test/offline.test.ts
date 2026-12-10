@@ -287,3 +287,21 @@ test('where: a native contract names its TypeScript line', async () => {
   assert.equal(sayWhere({ line: 7, text: 'assert // only the creator', fn: null, method: null, message: 'only the creator', source: sourceAt(teal, 6) }),
     "Managed.algo.ts line 19: assert(Txn.sender === Global.creatorAddress, 'only the creator') (TEAL line 7: assert // only the creator)");
 });
+
+test('consensus: expiry and withdrawal change nothing unless chosen', async () => {
+  const { printConsensus, consensusDefaults } = await import('../src/generators/consensus.ts');
+  const { readFileSync } = await import('node:fs');
+  const proof = JSON.parse(readFileSync(new URL('../public/proofs/consensus.json', import.meta.url), 'utf8')) as { sources: Record<string, string> };
+  assert.equal(printConsensus(consensusDefaults), proof.sources['Consensus.sol'], 'the default is the proven source');
+  const { expiry: _e, withdraw: _w, ...old } = consensusDefaults;
+  assert.equal(printConsensus(old as never), proof.sources['Consensus.sol'], 'settings saved before the options existed');
+  const both = printConsensus({ ...consensusDefaults, expiry: '30', withdraw: true, delay: '7' });
+  assert.match(both, /EXPIRY = 30 days;/);
+  assert.match(both, /require\(block\.timestamp < m\.movedAt \+ EXPIRY, "expired"\);/);
+  assert.match(both, /require\(block\.timestamp < m\.carriedAt \+ DELAY \+ EXPIRY, "expired"\);/);
+  assert.match(both, /function withdraw\(uint256 id, uint256 seat\) external holds\(seat\)/);
+  assert.match(both, /function expiresAt\(uint256 id\)/);
+  const ladder = printConsensus({ ...consensusDefaults, motion: 'ladder', delay: 'class', expiry: '7' });
+  assert.match(ladder, /m\.carriedAt \+ delayOf\(m\.class\) \+ EXPIRY/);
+  assert.throws(() => printConsensus({ ...consensusDefaults, expiry: '2' as never }), /Invalid options/);
+});

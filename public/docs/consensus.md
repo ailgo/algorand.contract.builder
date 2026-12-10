@@ -51,10 +51,25 @@ So a motion here is one of four actions the application takes from its own accou
 
 A delay is notice, not a veto: nothing stops a carried motion.
 
+## Expiry and withdrawal
+
+Both are off by default, and the default program does not change when they are left off.
+
+- **Expiry** (7, 30, 90 or 365 days). A motion must carry within the expiry of being moved, and be
+  executed within the expiry of the moment it may be (when it carried, plus any delay). After that
+  it can never carry or be executed: move it again. `expiresAt(id)` gives the time. Each motion
+  keeps one more word, the time it was moved.
+- **Withdrawal**. Until a motion carries, `withdraw(id, seat)` takes back that seat's aye, the
+  mover's included. A carried motion cannot be undone; with an expiry, a carried motion nobody
+  executes lapses.
+
+Without them, a motion stays open to ayes for good, a carried motion can be executed at any later
+time, and an aye is final.
+
 ## Costs and limits
 
 - Storage is in boxes the application account pays for. The seats fill one page for up to 64
-  seats and two for 100; each motion adds ten words. Fund the account before moving motions, and
+  seats and two for 100; each motion adds ten words, eleven with an expiry. Fund the account before moving motions, and
   again as they accumulate.
 - Time is the timestamp of the previous block.
 - Amounts are 64-bit: microAlgos, or base units of an asset.
