@@ -93,6 +93,14 @@ shows what it will do and waits for you.
 From the command line, MainNet needs `ALGORAND_DEPLOY_MAINNET=true` and
 `--i-accept-unaudited-compiler`.
 
+## Where a refusal happened
+
+When the network refuses a call, it names a program counter. The page asks the node to assemble the
+program's TEAL with a source map, checks that the bytes it gets back are the program that refused, and
+adds the method or function and the TEAL line: *in increment, TEAL line 87: assert // overflow*. This is
+shown in Deploy, under a failed stage, and in Call, under the refusal. puya-sol writes no map from TEAL
+to Solidity lines, so the Solidity line is not shown.
+
 ## The record
 
 **Txns** lists what this browser sent, with links to the explorer, and what it tried and why it

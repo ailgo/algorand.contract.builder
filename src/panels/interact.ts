@@ -8,7 +8,9 @@ import { isNetworkId } from '../../shared/networks.ts';
 import { bareCall, methodCall, noResources, payment, withFee } from '../../shared/plan.ts';
 import { checkLive } from '../../shared/proof.ts';
 import type { Arc56, Arc56Method } from '../../shared/types.ts';
-import { appState, balance, explain, liveApp, params, simulate, type AppState } from '../chain/algod.ts';
+import { appState, balance, explain, liveApp, locate, params, simulate, type AppState } from '../chain/algod.ts';
+import { sayWhere } from '../../shared/where.ts';
+import { lastFailure } from './act.ts';
 import { keyText, named, words, type Arc56Keys, type Shown } from '../../shared/state.ts';
 import { forgetApp, loadApps, rememberApp } from '../store.ts';
 import { S, artifact, explorer, h, input, kv, log, message, net, renderPanel, wallet, type Target } from '../ui.ts';
@@ -50,6 +52,22 @@ function sourceError(arc56: Arc56, failure: string): string | null {
 }
 
 let maxFeeText = '0.02';
+const programs = new Map<string, Uint8Array>();
+/**
+ * Where in the application a refusal happened, as a line to add under it. The TEAL comes from the
+ * application's ARC-56 description; it is used only when it assembles to the program on the chain.
+ */
+async function whereIn(t: Target, failure: string): Promise<string | null> {
+  const b64 = (t.arc56.source as { approval?: string } | undefined)?.approval;
+  if (!b64 || !/pc[= ]\d+/.test(failure)) return null;
+  const key = `${t.network}/${t.appId}`;
+  try {
+    if (!programs.has(key)) programs.set(key, (await liveApp(t.network, t.appId)).approval);
+    const teal = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    const w = await locate(t.network, teal, programs.get(key)!, failure);
+    return w ? `where: ${sayWhere(w)}` : null;
+  } catch { return null; }
+}
 let state: { key: string; at: number; s?: AppState; error?: string; open: Set<string> } | null = null;
 let live: { key: string; text: string; ok: boolean } | null = null;
 let acct: { key: string; text: string } | null = null;
@@ -72,7 +90,12 @@ function card(t: Target, m: Arc56Method): HTMLElement {
         const sp = await params(t.network);
         const txns = methodCall({ sender, appId: t.appId, method: m, args: values, sp: withFee(sp, 1000n * 16n), resources: noResources(), pay: value || undefined, onComplete: ACTIONS[action] });
         const sim = await simulate(t.network, txns, { discover: true, selfApp: t.appId });
-        if (!sim.ok) { show(sourceError(t.arc56, sim.failure) ?? explain(sim.failure), true); return; }
+        if (!sim.ok) {
+          const said = sourceError(t.arc56, sim.failure) ?? explain(sim.failure);
+          show(said, true);
+          void whereIn(t, sim.failure).then((w) => { if (w && out.textContent === said) show(`${said}\n${w}`, true); });
+          return;
+        }
         const logs = sim.txns.at(-1)!.logs;
         show([decodeReturn(m, logs), ...decodeEvents(t.arc56, logs).map((e) => `event ${e}`)].join('\n'));
       } catch (e) { show(message(e), true); }
@@ -84,7 +107,13 @@ function card(t: Target, m: Arc56Method): HTMLElement {
       what: `${t.name}.${m.name}${action === 'NoOp' ? '' : ` (${action})`}`, maxFee: fee, selfApp: t.appId, unaudited: t.compiler === 'puya-sol',
       mainnet: action === 'DeleteApplication' ? ['This deletes the application. Anything left in its account stays there, out of reach.'] : [],
     });
-    if (!sent) { show('Not sent: see the output below.', true); return; }
+    if (!sent) {
+      const f = lastFailure();
+      const said = f ? `Not sent: ${f.message}` : 'Not sent: see the output below.';
+      show(said, true);
+      if (f) void whereIn(t, f.message).then((w) => { if (w && out.textContent === said) { show(`${said}\n${w}`, true); log('info', `${t.name}.${m.name} stopped ${w.slice(7)}`); } });
+      return;
+    }
     const logs = sent.logs.at(-1) ?? [];
     show([`confirmed in round ${sent.round}`, decodeReturn(m, logs), ...decodeEvents(t.arc56, logs).map((e) => `event ${e}`)].join('\n'));
   };

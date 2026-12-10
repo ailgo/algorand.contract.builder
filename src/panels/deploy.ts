@@ -9,6 +9,8 @@ import type { AppArtifact, Arc56Method, LsigArtifact } from '../../shared/types.
 import { NETWORKS } from '../../shared/networks.ts';
 import { balance, explain, liveApp, params, refresh, simulate } from '../chain/algod.ts';
 import { loadDeployments, rememberApp, saveDeployment } from '../store.ts';
+import { locate } from '../chain/algod.ts';
+import { sayWhere } from '../../shared/where.ts';
 import { S, artifact, copy, currentSource, download, editorHook, explorer, flagsKey, fresh, h, input, kind, kv, log, message, net, opts, renderAll, renderPanel, title, wallet } from '../ui.ts';
 import { act, lastFailure } from './act.ts';
 import { argInputs, type ArgInputs } from './args.ts';
@@ -37,6 +39,15 @@ const LABEL: Record<StageId, string> = {
 };
 const kept: { key: string; stages: Partial<Record<StageId, { state: StageState; note: string; fix?: string; link?: string }>> } = { key: '', stages: {} };
 const keptKey = (): string => { const a = artifact(); return `${net()}/${wallet.account() ?? ''}/${a ? (a.kind === 'app' ? a.approval.sha256 : a.program.sha256) : ''}`; };
+/** Adds, to a failed stage, where in the program it stopped, when the network named a counter. */
+function locateFailure(a: AppArtifact, id: StageId, failure: string, fix?: string): void {
+  if (!/pc[= ]\d+/.test(failure)) return;
+  void locate(net(), a.teal.approval, fromBase64(a.approval.b64), failure).then((w) => {
+    if (!w) return;
+    const st = kept.stages[id];
+    if (st?.state === 'failed' && st.note === failure) mark(id, 'failed', `${failure} · ${sayWhere(w)}`, fix);
+  });
+}
 function mark(id: StageId, state: StageState, note = '', fix?: string, link?: string): void {
   if (kept.key !== keptKey()) { kept.key = keptKey(); kept.stages = {}; }
   kept.stages[id] = { state, note, fix, link };
@@ -178,7 +189,7 @@ async function prepareDeploy(o: { auto?: boolean } = {}): Promise<void> {
         ? (a.compiler === 'puya-sol' ? appCreate({ sender: me, artifact: a, sp: withFee(sp, fee) }) : bareCall({ sender: me, appId: 0n, sp: withFee(sp, fee), onComplete: algosdk.OnApplicationComplete.NoOpOC, create: a }))
         : methodCall({ sender: me, appId: 0n, method: nativeArgs.method, args: nativeArgs.args.read(), sp: withFee(sp, fee), create: a })[0];
       const sim = await simulate(network, [txn]);
-      if (!sim.ok) { mark('simCreate', 'failed', explain(sim.failure), 'Nothing was sent. Correct what it names and prepare again.'); return; }
+      if (!sim.ok) { const why = explain(sim.failure); mark('simCreate', 'failed', why, 'Nothing was sent. Correct what it names and prepare again.'); locateFailure(a, 'simCreate', why, 'Nothing was sent. Correct what it names and prepare again.'); return; }
       mark('simCreate', 'done', `accepted · fee ${algos(txn.fee)} Algos · ${algos(creatorMbr(a.extraPages, a.schema.globalInts, a.schema.globalBytes))} Algos stay locked in your account`);
       log('ok', `${a.name} is ready to create on ${NETWORKS[network].label}: compiled, within the limits, and accepted in simulation. Nothing has been sent.`);
     } catch (e) { mark('simCreate', 'failed', message(e), 'Nothing was sent.'); }
@@ -300,9 +311,14 @@ function solidityDeploy(a: AppArtifact): HTMLElement[] {
       onStage: (st, note) => { if (st === 'simulated') mark('simCtor', 'done', `accepted · ${note}`); else if (st === 'signing') mark('ctor', 'running', note); else mark('ctor', 'done', note); } });
     if (!sent) {
       const f = lastFailure();
-      if (f) mark(f.phase === 'simulate' ? 'simCtor' : 'ctor', 'failed', f.message, f.phase === 'simulate'
-        ? `Application ${state.appId} exists and is waiting. If the message names a minimum balance, raise the funding by what it names and send again.`
-        : `Application ${state.appId} exists and is waiting. Send this step again when ready.`);
+      if (f) {
+        const id: StageId = f.phase === 'simulate' ? 'simCtor' : 'ctor';
+        const fix = f.phase === 'simulate'
+          ? `Application ${state.appId} exists and is waiting. If the message names a minimum balance, raise the funding by what it names and send again.`
+          : `Application ${state.appId} exists and is waiting. Send this step again when ready.`;
+        mark(id, 'failed', f.message, fix);
+        locateFailure(a, id, f.message, fix);
+      }
       return;
     }
     created.set(keyOf(a), { appId: state.appId, constructed: true }, a.name);

@@ -247,3 +247,18 @@ test('state: values are named and typed from the description, and the rest shown
   assert.deepEqual(words(page).map((w) => [w.at, w.uint]), [[0, 1n], [5, 2n]]);
   assert.deepEqual(words(new Uint8Array(64)), []);
 });
+
+test('where: a failure counter becomes a function or method and a TEAL line', async () => {
+  const { functionAt, methodAt, pcOf, sayWhere } = await import('../shared/where.ts');
+  const teal = ['#pragma version 13', '', '// A.sol:A.approval_program() -> uint64:', 'main:', '    txn ApplicationID', 'main_increment_route@11:', '    +', '    assert // overflow', '', '// A.sol:A.helper(x: uint64) -> void:', 'helper:', '    assert // too big'].join('\n');
+  assert.equal(pcOf('logic eval error: assert failed pc=196. Details: app=5, pc=196'), 196);
+  assert.equal(pcOf('rejected by logic err=assert failed pc 12'), 12);
+  assert.equal(pcOf('no counter here'), null);
+  assert.equal(functionAt(teal, 7), 'A.approval_program()');
+  assert.equal(methodAt(teal, 7), 'increment');
+  assert.equal(functionAt(teal, 11), 'A.helper(x: uint64)');
+  assert.equal(methodAt(teal, 11), null);
+  assert.equal(sayWhere({ line: 8, text: 'assert // overflow', fn: 'A.approval_program()', method: 'increment', message: 'overflow' }), 'in increment, TEAL line 8: assert // overflow');
+  assert.equal(sayWhere({ line: 12, text: 'assert // too big', fn: 'A.helper(x: uint64)', method: null, message: 'too big' }), 'in helper(x: uint64), TEAL line 12: assert // too big');
+  assert.equal(sayWhere({ line: 5, text: 'txn ApplicationID', fn: 'A.approval_program()', method: null, message: null }), "in the program's entry, TEAL line 5: txn ApplicationID");
+});

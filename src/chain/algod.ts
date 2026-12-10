@@ -5,6 +5,7 @@ import { noResources, type Resources } from '../../shared/plan.ts';
 import type { LiveApp } from '../../shared/proof.ts';
 import { toBase64 } from '../../shared/hash.ts';
 import type { RawValue } from '../../shared/state.ts';
+import { pcOf, whereFrom, type Where } from '../../shared/where.ts';
 
 const clients = new Map<string, algosdk.Algodv2>();
 const which: Partial<Record<NetworkId, number>> = {};
@@ -213,4 +214,24 @@ export async function localnetRunning(ms = 1500): Promise<boolean> {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try { const r = await fetch(`${n.url}/health`, { signal: ctl.signal }); return r.ok; } catch { return false; } finally { clearTimeout(t); }
+}
+
+/**
+ * The TEAL line and function for a failure's program counter. Asks the node to assemble the TEAL with a
+ * source map, and uses the map only when the node's bytes are the program that failed. Null when any of
+ * that is not so: the failure is then shown as the network said it.
+ */
+export async function locate(net: NetworkId, teal: string, program: Uint8Array, failure: string): Promise<Where | null> {
+  const pc = pcOf(failure);
+  if (pc === null || !teal) return null;
+  try {
+    // Asked directly: algosdk parses the answer into a model that drops the map's fields.
+    const n = nodeOf(net);
+    const res = await fetch(`${n.url}/v2/teal/compile?sourcemap=true`, { method: 'POST', body: teal, headers: { 'content-type': 'text/plain', ...(n.token ? { 'X-Algo-API-Token': n.token } : {}) } });
+    if (!res.ok) return null;
+    const r = await res.json() as { result: string; sourcemap?: { version: number; sources: string[]; names: string[]; mappings: string } };
+    const bytes = Uint8Array.from(atob(r.result), (ch) => ch.charCodeAt(0));
+    if (bytes.length !== program.length || bytes.some((b, i) => b !== program[i]) || !r.sourcemap) return null;
+    return whereFrom(teal, r.sourcemap as never, pc);
+  } catch { return null; }
 }
