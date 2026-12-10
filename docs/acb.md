@@ -15,7 +15,7 @@ Node 24 runs it as it is; nothing is built first.
 |---|---|---|
 | `build-toolchain [--jobs N]` | Builds the pinned puya-sol and installs Puya: `scripts/toolchain.mjs` | downloads the pinned sources |
 | `doctor` | Says which compilers this machine has, their versions, and whether puya-sol is the pinned build | no |
-| `compile <file> [--out dir]` | Compiles a `.sol` or `.algo.ts` file and prints each program's size and SHA-256; `--out` writes `.bin`, `.teal` and `.arc56.json` | no |
+| `compile <file> [--out dir]` | Compiles a `.sol` or `.algo.ts` file, with every file it imports by a relative path, and prints each program's size and SHA-256; `--out` writes `.bin`, `.teal` and `.arc56.json` | no |
 | `prove <file> --out p.json [--id --title --about]` | Compiles and writes a proof ([`proofs.md`](proofs.md)) | no |
 | `prove --check <proof.json>` | Compiles a proof's sources again and compares each program with its pin | no |
 | `verify <file\|proof.json> --app <id>` | Compiles, reads the application's programs from the network, and compares them byte for byte | reads |

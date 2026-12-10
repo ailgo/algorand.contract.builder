@@ -15,6 +15,8 @@ node companion/server.ts --port 4041 --origin http://127.0.0.1:4040
 | GET | `/api/health` | | `{ ok, puyaSol, puyaTs, problems }`: what is installed, whether puya-sol is the pinned build, and what is missing in words |
 | POST | `/api/compile-sol` | `{ sources, entry, flags }` | `{ ok, exit, ms, diagnostics, artifacts, toolchain, argv }` |
 | POST | `/api/compile-ts` | `{ sources, entry, flags }` | the same, from puya-ts |
+| GET | `/api/library` | | `{ libraries: [{ name, about, files: [{ path, language, contracts, bytes }], truncated }] }`: the contract files in each library |
+| GET | `/api/library/source?name=&path=` | | `{ entry, sources, language, library, from }`: one contract and every file it imports by a relative path |
 | GET | anything else | | the built page from `dist/` |
 
 `sources` maps relative file names to their text; `entry` names the file to compile; `flags` holds
@@ -38,6 +40,9 @@ messages. Status 400 means the request itself was refused.
 | Options by name from a fixed list; unknown names refused | naming a path, or any option the page does not offer |
 | The compiler runs with a fixed argument list, without a shell, in a scratch directory, one at a time, for at most 180 seconds | injection, a runaway compile, a machine brought to its knees |
 
+| A library is read only inside its folder: a path may not climb, and a link that leads out of the folder is neither listed nor followed, nor is an import through one | reading other files on this machine through a library |
+| A library lists only `.algo.ts` and `.sol` files that declare a contract, skipping `node_modules`, build output and hidden folders, at most 400 | listing what is not a contract |
+
 It never sees a key: signing happens in your wallet, or in `acb` from your environment.
 
 ## Settings
@@ -45,6 +50,7 @@ It never sees a key: signing happens in your wallet, or in `acb` from your envir
 | | |
 |---|---|
 | `--port`, `ACB_PORT` | Port. Default 4041 |
+| `--library <Name=folder>`, `ACB_LIBRARIES` | Offer a folder of contracts to import from (repeatable; `ACB_LIBRARIES` takes `Name=folder;Name=folder`). Added to those in `libraries.json`; a later one with the same name wins |
 | `--origin <url>` | Allow another page to use it, such as the Vite dev server (`http://127.0.0.1:4040` and `http://localhost:4040` are allowed by default) |
 | `ACB_PUYA_SOL`, `ACB_PUYA`, `ACB_PUYA_TS`, `ACB_TIMEOUT_MS`, `ACB_KEEP` | as in [`acb.md`](acb.md) |
 

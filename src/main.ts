@@ -16,7 +16,8 @@ import { interactPanel } from './panels/interact.ts';
 import { openVerify, proofsPanel } from './panels/proofs.ts';
 import { txnsPanel } from './panels/txns.ts';
 import { clearHistory, decodeShare, encodeShare, loadHistory, loadWork, pushHistory, saveWork, type Work } from './store.ts';
-import { $, S, ceiling, closeDialog, copy, editorHook, input, kv, mainnet, currentSource, download, fileName, h, kind, log, message, openDialog, opts, optsKey, regenerate, setDraw, short, title, wallet, work, type Panel } from './ui.ts';
+import { openImport } from './importer.ts';
+import { $, S, ceiling, keepImported, keptImported, closeDialog, copy, editorHook, input, kv, mainnet, currentSource, download, fileName, h, kind, log, message, openDialog, opts, optsKey, regenerate, setDraw, short, title, wallet, work, type Panel } from './ui.ts';
 import { SOL_DEFAULTS, TS_DEFAULTS, readSolFlags, readTsFlags } from '../shared/flags.ts';
 
 const editor = createEditor($('editor'), (text) => {
@@ -46,7 +47,7 @@ function load(w: Work): void {
   try { if (S.mode.compiler === 'puya-ts') S.ts = readTsFlags(w.flags); else S.sol = readSolFlags(w.flags); } catch { S.sol = structuredClone(SOL_DEFAULTS); S.ts = structuredClone(TS_DEFAULTS); }
   S.advanced = w.advanced && S.mode.id !== 'asa';
   S.advancedSource = S.advanced ? w.source : '';
-  S.copyOf = null;
+  S.copyOf = null; keepImported(null);
   S.undo.length = 0;
   S.panel = 'build';
   regenerate();
@@ -214,7 +215,7 @@ async function onWalletButton(): Promise<void> {
 function leaveAdvanced(): void {
   if (!S.advanced) return;
   if (S.advancedSource.trim()) { pushHistory(work(), title()); log('info', 'Your edited source was saved to History.'); }
-  S.advanced = false; S.copyOf = null;
+  S.advanced = false; S.copyOf = null; keepImported(null);
 }
 function renderModes(): void {
   $('modes').replaceChildren(...MODES.map((m) => h('button', {
@@ -240,6 +241,7 @@ function renderTools(): void {
     tool('Reset', clear),
     tool('Share', () => void copy(`${location.origin}${location.pathname}#s=${encodeShare(work())}`, 'Share link')),
     tool('History', openHistory),
+    tool('Import', openImport),
     tool('Copy', () => void copy(currentSource(), 'Source')),
     tool('Download', () => download(fileName(), currentSource(), 'text/plain')),
     h('span', { class: 'sep' }),
@@ -249,7 +251,7 @@ function renderTools(): void {
 }
 function setAdvanced(on: boolean): void {
   if (on === S.advanced) return;
-  if (on) { S.advancedSource = S.blockSource; S.advanced = true; S.copyOf = null; }
+  if (on) { S.advancedSource = S.blockSource; S.advanced = true; S.copyOf = null; keepImported(null); }
   else leaveAdvanced();
   if (!on) regenerate();
   persist(); renderAll();
@@ -264,7 +266,7 @@ function undo(): void {
 function clear(): void {
   if (S.advanced) {
     if (S.advancedSource.trim()) pushHistory(work(), title());
-    S.advancedSource = ''; S.copyOf = null;
+    S.advancedSource = ''; S.copyOf = null; keepImported(null);
   } else if (kind()) {
     S.undo.push(JSON.stringify(opts()));
     S.optsBy[optsKey()] = defaultsOf(kind()!);
@@ -325,7 +327,10 @@ if (shared) {
 } else {
   if (sharedHash) log('error', 'That share link could not be read.');
   const saved = loadWork();
+  // An imported contract's other files are kept apart from the work; load() forgets them, so read them first.
+  const kept = keptImported();
   if (saved) load(saved); else { regenerate(); renderAll(); }
+  if (kept && S.advanced && S.mode.language === kept.language) { keepImported(kept); renderAll(); }
 }
 wallet.resume();
 void checkHealth();

@@ -1,0 +1,10 @@
+{
+  "about": "Folders of contracts on this machine that the page can import from, read-only. A path that does not exist here is left out. Add your own, or use ACB_LIBRARIES=\"Name=folder;Name=folder\" or --library Name=folder.",
+  "libraries": [
+    {
+      "name": "DeltaVerse",
+      "path": "~/DeltaVerse/contracts/smart_contracts",
+      "about": "DeltaVerse's Algorand contracts (Algorand TypeScript): BONA FIDE, the ASA suite, iNFT, PYTHAI, spintrade oracles, x402 receipts. github.com/AgenticPlace/DeltaVerse"
+    }
+  ]
+}

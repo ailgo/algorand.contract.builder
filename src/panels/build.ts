@@ -150,7 +150,14 @@ export function buildPanel(): HTMLElement[] {
   const body = h('div', { class: 'panel-body' }, companionNote(), modeGroup());
   if (S.advanced) {
     const c = S.copyOf;
-    body.append(c
+    const im = S.imported;
+    body.append(im
+      ? h('div', { class: 'group' }, h('h3', {}, 'Imported'),
+        h('p', { class: 'note' }, `${im.from}${im.library ? ` from ${im.library}` : ' from this computer'}. The original is untouched: this is a copy in your editor.`),
+        Object.keys(im.sources).length > 1 ? h('div', {}, h('p', { class: 'help', style: 'margin:6px 0 4px' }, 'Sent with it, as imported:'),
+          ...Object.keys(im.sources).filter((f) => f !== im.entry).map((f) => h('button', { class: 'item', type: 'button', onclick: () => { S.viewing = { title: f, text: im.sources[f], language: im.language }; renderPanel(); } }, h('span', { class: 'name mono' }, f), h('span', { class: 'meta' }, 'view')))) : null,
+        h('p', { class: 'help', style: 'margin-top:6px' }, 'Compile builds it with the options below; Deploy and Call work as for any compile.'))
+      : c
       ? h('div', { class: 'group' }, h('h3', {}, 'Editing a copy'),
         h('p', { class: 'note' }, `${c.entry} from "${c.title}". The pinned source is untouched: this is a copy in your editor.`),
         h('p', { class: 'help' }, 'Compile builds it with the proof\'s options, then says whether it still compiles to the pinned programs.'))
@@ -191,6 +198,8 @@ export function compileRequest(): CompileRequest {
   const file = fileName();
   const c = S.advanced ? S.copyOf : null;
   if (c) return { sources: { ...c.sources, [c.entry]: currentSource() }, entry: c.entry, flags: c.flags };
+  const i = S.advanced ? S.imported : null;
+  if (i) return { sources: { ...i.sources, [i.entry]: currentSource() }, entry: i.entry, flags: S.mode.compiler === 'puya-ts' ? flags() : { ...flagsForMode(S.mode.id, S.sol) } };
   return { sources: { [file]: currentSource() }, entry: file, flags: S.mode.compiler === 'puya-ts' ? flags() : { ...flagsForMode(S.mode.id, S.sol) } };
 }
 

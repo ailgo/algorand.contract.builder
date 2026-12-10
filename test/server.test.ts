@@ -4,7 +4,21 @@ import http from 'node:http';
 import { after, before, test } from 'node:test';
 import { createCompanion, listen } from '../companion/server.ts';
 
-const server = createCompanion({ port: 0, origins: ['http://127.0.0.1:4040'] });
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// A library of two contracts, one importing a file beside it, and a link that leads out of it.
+const outside = mkdtempSync(join(tmpdir(), 'acb-outside-'));
+writeFileSync(join(outside, 'secret.algo.ts'), "export class Secret extends Contract {}");
+const lib = mkdtempSync(join(tmpdir(), 'acb-lib-'));
+mkdirSync(join(lib, 'feed')); mkdirSync(join(lib, 'vat')); mkdirSync(join(lib, 'node_modules'));
+writeFileSync(join(lib, 'feed', 'axia.algo.ts'), "import { Vat } from '../vat/vat.algo'\nexport class Axia extends Contract {}");
+writeFileSync(join(lib, 'vat', 'vat.algo.ts'), 'export class Vat extends Contract {}');
+writeFileSync(join(lib, 'node_modules', 'dep.algo.ts'), 'export class Dep extends Contract {}');
+writeFileSync(join(lib, 'feed', 'leak.algo.ts'), "import { Secret } from '../elsewhere/secret.algo'\nexport class Leak extends Contract {}");
+symlinkSync(outside, join(lib, 'elsewhere'));
+const server = createCompanion({ port: 0, origins: ['http://127.0.0.1:4040'], libraries: [`Test=${lib}`, `Gone=${join(lib, 'no-such-folder')}`] });
 let port = 0;
 before(async () => { port = await listen(server, 0); });
 after(() => { server.close(); });
@@ -64,4 +78,22 @@ test('files are served from the built site and nowhere else', async () => {
   assert.notEqual((await ask('/../package.json')).status, 200);
   assert.notEqual((await ask('/%2e%2e/package.json')).status, 200);
   assert.equal((await ask('/', { method: 'DELETE' })).status, 405);
+});
+
+test('a library lists its contracts and gives one with the files it imports, and nothing outside its folder', async () => {
+  const list = JSON.parse((await ask('/api/library')).body) as { libraries: { name: string; files: { path: string; contracts: string[] }[] }[] };
+  const t = list.libraries.find((l) => l.name === 'Test')!;
+  assert.ok(t, 'the library is offered');
+  assert.ok(!list.libraries.some((l) => l.name === 'Gone'), 'a folder that does not exist is left out');
+  assert.deepEqual(t.files.map((f) => f.path).sort(), ['feed/axia.algo.ts', 'feed/leak.algo.ts', 'vat/vat.algo.ts'], 'node_modules and links out are not listed');
+  const r = await ask('/api/library/source?name=Test&path=feed/axia.algo.ts');
+  assert.equal(r.status, 200);
+  const g = JSON.parse(r.body) as { entry: string; sources: Record<string, string> };
+  assert.equal(g.entry, 'feed/axia.algo.ts');
+  assert.deepEqual(Object.keys(g.sources).sort(), ['feed/axia.algo.ts', 'vat/vat.algo.ts']);
+  assert.equal((await ask('/api/library/source?name=Test&path=../x.algo.ts')).status, 400, 'no climbing');
+  assert.equal((await ask('/api/library/source?name=Test&path=elsewhere/secret.algo.ts')).status, 400, 'no following a link out');
+  assert.match((await ask('/api/library/source?name=Test&path=feed/leak.algo.ts')).body, /no such file/, 'an import through a link out is refused');
+  assert.equal((await ask('/api/library/source?name=Nope&path=feed/axia.algo.ts')).status, 404);
+  assert.equal((await ask('/api/library', { headers: { origin: 'https://evil.example' } })).status, 403, 'another site cannot read a library');
 });

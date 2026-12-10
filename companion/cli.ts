@@ -2,7 +2,8 @@
 // acb: the same compile, proof and plan as the page, from a terminal.
 import { CEILING_DEFAULT, readCeiling } from '../shared/ceiling.ts';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { gather } from '../shared/imports.ts';
 import { basename, join, resolve } from 'node:path';
 import algosdk from 'algosdk';
 import { parseArg } from '../shared/arc4args.ts';
@@ -63,20 +64,26 @@ function network(a: Args): NetworkId {
 }
 
 function request(a: Args, file: string): { req: CompileRequest; ts: boolean; mode: ModeId } {
-  const name = basename(file);
-  const ts = name.endsWith('.ts');
-  if (!ts && !name.endsWith('.sol')) throw new Usage(`${name}: a .sol or .algo.ts file`);
-  const source = readFileSync(file, 'utf8');
+  const name0 = basename(file);
+  const ts = name0.endsWith('.ts');
+  if (!ts && !name0.endsWith('.sol')) throw new Usage(`${name0}: a .sol or .algo.ts file`);
+  // The file and every file it imports by a relative path, keyed from the folder that holds them all.
+  const abs = resolve(file);
+  const g = gather(abs.slice(1), (p) => { try { return statSync(`/${p}`).isFile() ? readFileSync(`/${p}`, 'utf8') : null; } catch { return null; } });
+  const name = g.entry;
+  const source = g.sources[name];
+  const files = g.sources;
+  if (Object.keys(files).length > 1) console.error(`with ${Object.keys(files).length - 1} imported file${Object.keys(files).length === 2 ? '' : 's'}: ${Object.keys(files).filter((f) => f !== name).join(', ')}`);
   const lsig = !!one(a, 'logicsig') || /\bis\s+LogicSig\b/.test(source);
   const mode: ModeId = ts ? 'native-app' : lsig ? 'logicsig-account' : 'application';
-  if (ts) return { ts, mode, req: { sources: { [name]: source }, entry: name, flags: one(a, 'optimization-level') ? { optimizationLevel: Number(one(a, 'optimization-level')) } : {} } };
+  if (ts) return { ts, mode, req: { sources: files, entry: name, flags: one(a, 'optimization-level') ? { optimizationLevel: Number(one(a, 'optimization-level')) } : {} } };
   const raw: Record<string, unknown> = {};
   if (one(a, 'optimization-level')) raw.optimizationLevel = Number(one(a, 'optimization-level'));
   if (one(a, 'revert-strings')) raw.revertStrings = one(a, 'revert-strings');
   if (one(a, 'storage-hash')) raw.storageHash = one(a, 'storage-hash');
   if (a.flags['allow-divergence']) raw.allowDivergence = a.flags['allow-divergence'];
   if (a.flags['ensure-budget']) raw.ensureBudget = Object.fromEntries(a.flags['ensure-budget'].map((s) => { const i = s.lastIndexOf(':'); return [s.slice(0, i), Number(s.slice(i + 1))]; }));
-  return { ts, mode, req: { sources: { [name]: source }, entry: name, flags: { ...flagsForMode(mode, readSolFlags(raw)) } } };
+  return { ts, mode, req: { sources: files, entry: name, flags: { ...flagsForMode(mode, readSolFlags(raw)) } } };
 }
 async function compile(req: CompileRequest, ts: boolean): Promise<CompileResult> {
   const r = await (ts ? compileTs(req) : compileSol(req));

@@ -14,6 +14,11 @@ What changed, and above all what was fixed, in each release. The reading behind 
 
 ### Added
 
+- **Import a contract**, with every file it imports by a relative path: from a library the companion
+  offers (folders on this machine named in `libraries.json`, which names DeltaVerse's Algorand
+  contracts) or from a folder or files chosen in the page. `acb compile`, `prove` and `verify`
+  follow relative imports too, so a contract that imports another file now compiles. All fifteen
+  DeltaVerse contracts compile with the pinned puya-ts.
 - **Consensus: expiry and withdrawal**, as options, off by default. With an expiry (7, 30, 90 or 365
   days) a motion must carry within it of being moved, and be executed within it of when it may be;
   `expiresAt(id)` says when. With withdrawal, a seat may take back its aye until the motion carries.

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { CompileRequest } from '../shared/types.ts';
 import { compileSol } from './compile-sol.ts';
 import { compileTs } from './compile-ts.ts';
+import { fromLibrary, libraries, listLibrary } from './library.ts';
 import { ROOT, health } from './toolchain.ts';
 
 const HOST = '127.0.0.1';
@@ -17,7 +18,7 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml', '.md': 'text/markdown; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.map': 'application/json', '.wasm': 'application/wasm',
 };
 
-export type Options = { port: number; origins: string[]; dist?: string };
+export type Options = { port: number; origins: string[]; dist?: string; libraries?: string[] };
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
@@ -61,6 +62,16 @@ export function createCompanion(opts: Options): Server {
         return send(res, 200, await (url.pathname.endsWith('-sol') ? compileSol(body) : compileTs(body)), cors);
       } catch (e) { return send(res, 400, { error: (e as Error).message }, cors); }
     }
+    // Libraries: read-only folders of contracts on this machine (libraries.json, ACB_LIBRARIES, --library).
+    if (url.pathname === '/api/library' && req.method === 'GET') {
+      return send(res, 200, { libraries: libraries(opts.libraries).map(listLibrary) }, cors);
+    }
+    if (url.pathname === '/api/library/source' && req.method === 'GET') {
+      const lib = libraries(opts.libraries).find((l) => l.name === url.searchParams.get('name'));
+      if (!lib) return send(res, 404, { error: 'No library by that name.' }, cors);
+      try { return send(res, 200, fromLibrary(lib, url.searchParams.get('path') ?? ''), cors); }
+      catch (e) { return send(res, 400, { error: (e as Error).message }, cors); }
+    }
     if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'No such endpoint.' }, cors);
 
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Not allowed.' });
@@ -93,7 +104,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--port') opts.port = Number(args[++i]);
     else if (args[i] === '--origin') opts.origins.push(String(args[++i]).replace(/\/$/, ''));
-    else { console.error(`Unknown option ${args[i]}. Options: --port <n>, --origin <url>`); process.exit(2); }
+    else if (args[i] === '--library') (opts.libraries ??= []).push(String(args[++i]));
+    else { console.error(`Unknown option ${args[i]}. Options: --port <n>, --origin <url>, --library <name=folder>`); process.exit(2); }
   }
   const port = await listen(createCompanion(opts), opts.port);
   const h = await health();
@@ -101,4 +113,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(h.puyaSol ? `puya-sol ${h.puyaSol.version.slice(0, 8)} · solc ${h.puyaSol.solc} · Puya ${h.puyaSol.puya}${h.puyaSol.pinned ? '' : ' · NOT the pinned compiler'}` : 'puya-sol: not built');
   console.log(h.puyaTs ? `puya-ts ${h.puyaTs.version}` : 'puya-ts: not installed');
   for (const p of h.problems) console.log(`! ${p}`);
+  for (const l of libraries(opts.libraries)) console.log(`library ${l.name}: ${listLibrary(l).files.length} contract files in ${l.path}`);
 }

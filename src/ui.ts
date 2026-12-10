@@ -100,6 +100,8 @@ export const S = {
   viewing: null as { title: string; text: string; language: 'solidity' | 'typescript' } | null,
   /** Set while the work is a copy of a proof's source: Compile then says whether it still is that program. */
   copyOf: null as Proof | null,
+  /** A contract imported with the files it imports: the entry is in the editor, the rest are sent with it. */
+  imported: null as Imported | null,
   busy: false,
   undo: [] as string[],
 };
@@ -107,6 +109,16 @@ export const S = {
 export const kind = (): Kind | undefined => S.mode.kinds.find((k) => k.id === S.kindBy[S.mode.id]) ?? S.mode.kinds[0];
 export const optsKey = (): string => `${S.mode.id}/${kind()?.id ?? ''}`;
 export const opts = (): Opts => (S.optsBy[optsKey()] ??= kind() ? defaultsOf(kind()!) : {});
+export type Imported = { library: string | null; from: string; entry: string; sources: Record<string, string>; language: 'typescript' | 'solidity' };
+const IMPORTED_KEY = 'algorand.contract.builder:imported:v1';
+/** Kept in this browser so an imported contract's other files survive a reload. */
+export function keepImported(i: Imported | null): void {
+  S.imported = i;
+  try { if (i) localStorage.setItem(IMPORTED_KEY, JSON.stringify(i)); else localStorage.removeItem(IMPORTED_KEY); } catch { /* private window */ }
+}
+export function keptImported(): Imported | null {
+  try { const v = JSON.parse(localStorage.getItem(IMPORTED_KEY) ?? 'null') as Imported | null; return v && typeof v.entry === 'string' && v.sources && typeof v.sources === 'object' ? v : null; } catch { return null; }
+}
 export const currentSource = (): string => (S.advanced ? S.advancedSource : S.blockSource);
 export const flags = (): Record<string, unknown> => (S.mode.compiler === 'puya-ts' ? { ...S.ts } : { ...S.sol });
 export const flagsKey = (): string => JSON.stringify(flags());

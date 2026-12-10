@@ -1,4 +1,5 @@
 // The page's side of the companion: three requests, to the origin the page itself came from.
+import type { Gathered, Language } from '../shared/imports.ts';
 import type { CompileRequest, CompileResult, Health } from '../shared/types.ts';
 
 async function ask<T>(path: string, body?: unknown): Promise<T> {
@@ -18,3 +19,11 @@ async function ask<T>(path: string, body?: unknown): Promise<T> {
 export const health = (): Promise<Health> => ask<Health>('health');
 export const compileSol = (req: CompileRequest): Promise<CompileResult> => ask<CompileResult>('compile-sol', req);
 export const compileTs = (req: CompileRequest): Promise<CompileResult> => ask<CompileResult>('compile-ts', req);
+
+export type LibraryFile = { path: string; language: Language; contracts: string[]; bytes: number };
+export type LibraryListing = { name: string; about: string; files: LibraryFile[]; truncated: boolean };
+/** Folders of contracts on this machine the companion offers, read-only. */
+export const listLibraries = (): Promise<{ libraries: LibraryListing[] }> => ask('library');
+/** One contract from a library, with every file it imports. */
+export const librarySource = (name: string, path: string): Promise<Gathered & { library: string; from: string }> =>
+  ask(`library/source?name=${encodeURIComponent(name)}&path=${encodeURIComponent(path)}`);

@@ -7,7 +7,7 @@ import { liveApp } from '../chain/algod.ts';
 import { compileSol, compileTs } from '../companion.ts';
 import { modeById } from '../modes.ts';
 import { pushHistory } from '../store.ts';
-import { S, copy, explorer, h, input, kv, log, message, net, openDialog, renderAll, renderPanel, title, work } from '../ui.ts';
+import { S, keepImported, copy, explorer, h, input, kv, log, message, net, openDialog, renderAll, renderPanel, title, work } from '../ui.ts';
 
 type Entry = { id: string; title: string; about: string; mode: string };
 let index: Entry[] | null = null;
@@ -119,6 +119,7 @@ function copyOut(p: Proof): void {
   S.advanced = true;
   S.advancedSource = p.sources[p.entry] ?? '';
   S.copyOf = p;
+  keepImported(null);
   S.viewing = null;
   S.compiled = null;
   S.panel = 'build';

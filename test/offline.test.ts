@@ -305,3 +305,33 @@ test('consensus: expiry and withdrawal change nothing unless chosen', async () =
   assert.match(ladder, /m\.carriedAt \+ delayOf\(m\.class\) \+ EXPIRY/);
   assert.throws(() => printConsensus({ ...consensusDefaults, expiry: '2' as never }), /Invalid options/);
 });
+
+test('imports: a contract is gathered with every file it imports, and nothing outside', async () => {
+  const { contractsIn, gather, importsOf, normal } = await import('../shared/imports.ts');
+  const fs: Record<string, string> = {
+    'repo/contracts/feed/axia.algo.ts': "import { Contract } from '@algorandfoundation/algorand-typescript'\nimport { Vat } from '../vat/vat.algo'\n// import { Gone } from './gone.algo'\nexport class Axia extends Contract {}",
+    'repo/contracts/vat/vat.algo.ts': "import type { uint64 } from '@algorandfoundation/algorand-typescript'\nimport { helper } from './util'\nexport class Vat extends Contract {}",
+    'repo/contracts/vat/util.ts': 'export const helper = 1',
+    'repo/sol/A.sol': 'import {LogicSig} from "libs/AVM.sol";\nimport "./B.sol";\ncontract A {}',
+    'repo/sol/B.sol': 'import {X} from "./lib/X.sol";\nabstract contract B {}',
+    'repo/sol/lib/X.sol': 'library X {}',
+    'repo/bad/esc.algo.ts': "import { Y } from '../../../etc/y.algo'\nexport class Esc extends Contract {}",
+    'repo/bad/missing.algo.ts': "import { Y } from './nope.algo'\nexport class M extends Contract {}",
+  };
+  const read = (p: string): string | null => fs[p] ?? null;
+  assert.deepEqual(importsOf(fs['repo/contracts/feed/axia.algo.ts'], 'typescript'), ['../vat/vat.algo'], 'packages and commented-out imports are not followed');
+  const g = gather('repo/contracts/feed/axia.algo.ts', read);
+  assert.equal(g.entry, 'feed/axia.algo.ts');
+  assert.deepEqual(Object.keys(g.sources).sort(), ['feed/axia.algo.ts', 'vat/util.ts', 'vat/vat.algo.ts']);
+  const s = gather('repo/sol/A.sol', read);
+  assert.equal(s.entry, 'A.sol');
+  assert.deepEqual(Object.keys(s.sources).sort(), ['A.sol', 'B.sol', 'lib/X.sol']);
+  assert.ok(!Object.keys(s.sources).some((f) => f.startsWith('libs/')), "the compiler's own library is left to it");
+  assert.throws(() => gather('repo/bad/esc.algo.ts', read), /outside the folder/);
+  assert.throws(() => gather('repo/bad/missing.algo.ts', read), /no such file/);
+  assert.equal(normal('a/b/../c'), 'a/c'); assert.equal(normal('../x'), null);
+  assert.deepEqual(contractsIn(fs['repo/contracts/feed/axia.algo.ts'], 'typescript'), ['Axia']);
+  assert.deepEqual(contractsIn('contract A {}\nabstract contract B {}\nlibrary L {}', 'solidity'), ['A', 'B']);
+  const loop: Record<string, string> = { 'a.sol': 'import "./b.sol"; contract A {}', 'b.sol': 'import "./a.sol"; contract B {}' };
+  assert.deepEqual(Object.keys(gather('a.sol', (p) => loop[p] ?? null).sources).sort(), ['a.sol', 'b.sol'], 'a cycle is gathered once');
+});

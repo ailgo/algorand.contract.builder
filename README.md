@@ -74,6 +74,15 @@ No root? `node scripts/toolchain.mjs --check` prints how to unpack Boost under `
 - **`acb`** (`companion/cli.ts`) does the same from a terminal: `compile`, `prove`, `verify`, `plan`, `simulate`, `deploy`, `lsig sign`. Reference: [`docs/acb.md`](docs/acb.md).
 - **`shared/`** is the code all three use: limits, flags, ARC-4 arguments, transaction plans, proofs.
 
+## Importing a contract
+
+**Import** (in the tools above the editor) brings a contract written elsewhere into the editor, with every file it imports by a relative path, in the mode its language calls for: Algorand TypeScript (`.algo.ts`) opens as a native application, Solidity as an application or a logic signature. The original is never changed; the editor holds a copy, and the files it imports are sent with it when it compiles.
+
+- **Libraries.** Folders of contracts on this machine, named in [`libraries.json`](libraries.json). It names DeltaVerse's Algorand contracts (`~/DeltaVerse/contracts/smart_contracts`); a folder that does not exist on a machine is left out. Add your own there, with `ACB_LIBRARIES="Name=folder;Name=folder"`, or `npm start -- --library Name=folder`. The companion reads a contract when it is imported and nothing outside its library's folder.
+- **From this computer.** A folder (so imports between its files resolve) or single files.
+
+`acb compile`, `prove` and `verify` follow a file's relative imports in the same way. All fifteen DeltaVerse contracts compile with the pinned puya-ts.
+
 ## Deploying an application compiled from Solidity
 
 It takes two submissions, because a group cannot call an application created in the same group.
