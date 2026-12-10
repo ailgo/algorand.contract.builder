@@ -4,7 +4,7 @@
 // puya-sol writes no map to Solidity lines, so this is as near to the source as it goes.
 import algosdk from 'algosdk';
 
-export type Where = { line: number; text: string; fn: string | null; method: string | null; message: string | null };
+export type Where = { line: number; text: string; fn: string | null; method: string | null; message: string | null; source?: { file: string; line: number; code: string } | null };
 
 /** The counter a failure names, from an algod message ("pc=92" or "pc 92"). */
 export function pcOf(failure: string): number | null {
@@ -37,18 +37,33 @@ export function methodAt(teal: string, line: number): string | null {
   }
   return null;
 }
+/**
+ * The source line a TEAL line came from, where the compiler wrote one: puya-ts puts
+ * "// src/<file>:<line>" and the source text above the instructions of each line. puya-sol does not.
+ */
+export function sourceAt(teal: string, line: number): { file: string; line: number; code: string } | null {
+  const lines = teal.split('\n');
+  for (let i = Math.min(line, lines.length - 1); i >= 0; i--) {
+    const t = lines[i].trim();
+    if (/^[\w.@$-]+:$/.test(t) || t.startsWith('// ') && /\) -> /.test(t)) return null;
+    const m = /^\/\/ (?:src\/)?([\w./-]+\.algo\.ts):(\d+)$/.exec(t);
+    if (m) return { file: m[1].split('/').pop()!, line: Number(m[2]), code: (lines[i + 1] ?? '').trim().replace(/^\/\/ ?/, '') };
+  }
+  return null;
+}
 /** A TEAL line and its function, for a program counter, given the node's source map for that TEAL. */
 export function whereFrom(teal: string, map: { version: number; sources: string[]; names: string[]; mappings: string }, pc: number): Where | null {
   const loc = new algosdk.ProgramSourceMap(map).getLocationForPc(pc);
   if (!loc) return null;
   const text = (teal.split('\n')[loc.line] ?? '').trim();
   const message = /\/\/ (.+)$/.exec(text)?.[1] ?? null;
-  return { line: loc.line + 1, text, fn: functionAt(teal, loc.line), method: methodAt(teal, loc.line), message: message && !/^(method |")/.test(message) ? message : null };
+  return { line: loc.line + 1, text, fn: functionAt(teal, loc.line), method: methodAt(teal, loc.line), source: sourceAt(teal, loc.line), message: message && !/^(method |")/.test(message) ? message : null };
 }
 
 /** One sentence: in which function, at which TEAL line, with what the compiler said there. */
 export function sayWhere(w: Where): string {
   const own = w.fn?.replace(/^[\w$]+\./, '') ?? null;
   const fn = w.method ? `in ${w.method}` : own && !/^(approval|clear)_program\(/.test(own) ? `in ${own}` : 'in the program\'s entry';
+  if (w.source) return `${w.source.file} line ${w.source.line}: ${w.source.code} (TEAL line ${w.line}: ${w.text})`;
   return `${fn}, TEAL line ${w.line}: ${w.text}`;
 }

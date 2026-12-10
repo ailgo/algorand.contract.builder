@@ -278,3 +278,12 @@ test('ceiling: a MainNet send is held to what it takes from the signing account'
   assert.throws(() => readCeiling('0'), /more than 0/);
   assert.throws(() => readCeiling('1e3'), /amount of Algos/);
 });
+
+test('where: a native contract names its TypeScript line', async () => {
+  const { sourceAt, sayWhere } = await import('../shared/where.ts');
+  const teal = ['main:', '    // src/Managed.algo.ts:19', "    // assert(Txn.sender === Global.creatorAddress, 'only the creator')", '    txn Sender', '    global CreatorAddress', '    ==', '    assert // only the creator', 'other:', '    err'].join('\n');
+  assert.deepEqual(sourceAt(teal, 6), { file: 'Managed.algo.ts', line: 19, code: "assert(Txn.sender === Global.creatorAddress, 'only the creator')" });
+  assert.equal(sourceAt(teal, 8), null, 'a label ends the search');
+  assert.equal(sayWhere({ line: 7, text: 'assert // only the creator', fn: null, method: null, message: 'only the creator', source: sourceAt(teal, 6) }),
+    "Managed.algo.ts line 19: assert(Txn.sender === Global.creatorAddress, 'only the creator') (TEAL line 7: assert // only the creator)");
+});

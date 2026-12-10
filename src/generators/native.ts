@@ -53,7 +53,17 @@ ${o.closeOut ? `
     this.total.value = this.total.value - this.count(Txn.sender).value
     this.members.value = this.members.value - 1
   }
-` : ''}}
+` : ''}
+  /**
+   * ClearState: an account can always leave this way, whatever the approval program says, and only
+   * this program runs. It keeps the counts true when a member clears instead of${o.closeOut ? ' closing out' : ' leaving'}.
+   */
+  clearStateProgram(): boolean {
+    this.total.value = this.total.value - this.count(Txn.sender).value
+    this.members.value = this.members.value - 1
+    return true
+  }
+}
 `;
 }
 export const optInApp: Kind = {

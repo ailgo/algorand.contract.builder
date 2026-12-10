@@ -130,8 +130,60 @@ in the call chain, so the call cannot reach back into the vault.
 application's account any other way, the funding paid in deploy step 2 included, stay there for
 good. The generated source now says so; its program bytes did not change.
 
-Not yet read line by line: Storage (Greeter), ASA issuer, Consensus, and the native Membership,
-Managed and blank contracts. Until they are read, use them on TestNet.
+### Greeter · 1549 + 4 bytes · `cb378c2f…`
+
+`setGreeting` reads its argument as ARC-4 `string`, length checked, then refuses anyone but the
+owner, then writes; the owner check comes before the write. A string is kept as Solidity keeps it,
+over storage boxes that grow and shrink with it (`box_resize`, `box_del`), and the application's
+account pays for them: the owner can spend that account's minimum balance on a long greeting, and
+nobody else can. The event is encoded as ARC-4 `(string)`.
+
+### Issuer · 751 + 4 bytes · `1251efd0…`
+
+The constructor creates the asset by an inner transaction: the given total, decimals, name and unit
+name, not default-frozen, with **this application as manager, reserve, freeze and clawback**.
+puya-sol's `Asset.create` sets all four roles to the contract; it has no form that leaves any empty.
+`send(to, amount)` is refused unless the sender is the owner; it moves units only *from this
+application's own holding* (as a clawback from itself, since the application is the clawback),
+to `to`. `balanceOf` reads a holding and gives 0 when there is none.
+
+The application has no method that freezes, claws back from another holder, reconfigures or
+destroys, and can never gain one: it cannot be updated. So no one can ever use those roles. But
+**wallets show an asset with a clawback or freeze address as one that can be clawed back or
+frozen**, and they cannot know this application never will. For an asset with those roles empty,
+use the ASA mode, which creates it with your wallet as the creator and lets each role be cleared.
+
+### Membership · native · 225 + 52 bytes · `7232e6f3…` / `3004bcad…`
+
+`join` (OptIn) sets the member's count to 0 and adds one member. `add` raises the sender's own
+count and the total, both checked. `leave` (CloseOut) takes the member's count off the total and
+one off the members.
+
+**Found, and changed:** an account can always leave by ClearState instead, which succeeds whatever
+the approval program says and runs only the clear program. The clear program was `pushint 1;
+return`, so a member who cleared was still counted, in `members` and in `total`, for good. The clear
+program now does what `leave` does. The approval program's bytes did not change; the clear
+program went from 4 bytes (`ed90f0d2…`) to 52.
+
+Also, as with Counter: `total` is one sum all members share, so one member can raise it to the
+largest value and every other member's `add` then fails.
+
+### Managed · native · 155 + 4 bytes · `d6c99246…`
+
+A call with arguments must be NoOp on an existing application and one of its two methods. A bare
+call is routed by its completion: a NoOp only as the create, OptIn and CloseOut refused, and
+UpdateApplication and DeleteApplication only from the creator. `set` is also the creator's alone.
+As its source says, the creator can replace the programs with anything, so the application is only
+as trustworthy as its creator's key.
+
+### HelloWorld · native · 87 + 4 bytes · `1fca2ba7…`
+
+One method returning `"Hello, " + name`, as ARC-4 `string`. It keeps and moves nothing.
+
+### Not yet read
+
+Consensus (2821 bytes): the largest program, and the one that pays out by vote. Until it is read,
+use it on TestNet.
 
 ## What would change this
 

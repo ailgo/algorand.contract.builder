@@ -85,7 +85,7 @@
     "about": "Local state: each account that opts in gets its own values, and pays their minimum balance itself.",
     "mode": "native-app",
     "compiler": "puya-ts",
-    "bytes": 229
+    "bytes": 277
   },
   {
     "id": "updatableapp",

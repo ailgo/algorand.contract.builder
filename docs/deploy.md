@@ -106,8 +106,9 @@ From the command line, MainNet needs `ALGORAND_DEPLOY_MAINNET=true` and
 When the network refuses a call, it names a program counter. The page asks the node to assemble the
 program's TEAL with a source map, checks that the bytes it gets back are the program that refused, and
 adds the method or function and the TEAL line: *in increment, TEAL line 87: assert // overflow*. This is
-shown in Deploy, under a failed stage, and in Call, under the refusal. puya-sol writes no map from TEAL
-to Solidity lines, so the Solidity line is not shown.
+shown in Deploy, under a failed stage, and in Call, under the refusal. For a native contract the
+TypeScript line is shown too, from the source comments puya-ts writes into its TEAL. puya-sol writes no
+map from TEAL to Solidity lines, so for Solidity the line shown is TEAL's.
 
 ## The record
 
