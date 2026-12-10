@@ -1,6 +1,6 @@
 {
   "name": "algorand.contract.builder",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "Compose, compile and deploy Algorand contracts: Solidity through puya-sol, logic signatures, ASAs and Algorand TypeScript.",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -16,9 +16,11 @@
     "dev": "vite --host 127.0.0.1 --port 4040",
     "companion": "node companion/server.ts",
     "build": "tsc --noEmit && vite build",
-    "start": "node companion/server.ts",
+    "start": "npm run build && node companion/server.ts",
     "acb": "node companion/cli.ts",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node --test \"test/*.test.ts\"",
+    "proofs": "node scripts/proofs.ts",
+    "proofs:check": "node scripts/proofs.ts --check"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

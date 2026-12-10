@@ -6,6 +6,16 @@ It is [contract.builder](https://github.com/AgenticPlace/contract.builder) joine
 
 > **puya-sol is pre-release and has not been audited.** Solidity compiled by it does not behave exactly as it does on an EVM chain. An application compiled from Solidity can never be updated or deleted. Use TestNet until you have read the contract's TEAL and tested it. MainNet is off until you tick a box that says so.
 
+## Status: v0.0.1
+
+A first cut. What has and has not been run by its authors:
+
+- **Run:** the page in every mode; the companion and its request guards; the Native mode end to end through puya-ts 1.3.1 on Puya 5.10.1 (compile from the page and from `acb`, identical hashes); `acb simulate` of an application create against TestNet; `acb verify` against a live TestNet application; the offline tests.
+- **Not yet run:** any Solidity compile. `scripts/toolchain.mjs` passes its checks and the pinned puya-sol configures, but its build had not finished when this version was cut, so the Solidity kinds, the reading of the compiler's output manifest, and the shipped proofs are unverified. Expect fixes.
+- **Not yet run:** any signed transaction. Deploys, calls and wallet signing have been built and simulated where a simulation was possible, never sent.
+- Consensus at 12:13 and 51:100 has not been measured against the size and opcode limits.
+- It uses algosdk alone; algokit-utils is not a dependency.
+
 ## The modes
 
 Algorand has more than one thing it calls a contract. Each has a mode.
@@ -18,7 +28,7 @@ Algorand has more than one thing it calls a contract. Each has a mode.
 | Asset (ASA) | A token made by one transaction. Nothing to compile | a form | none |
 | Native application | An application with what Solidity cannot express here: opt-in and per-account state, update and delete | Algorand TypeScript | puya-ts |
 
-Kinds that ship: Counter, Storage, ASA issuer, Vault and Consensus (applications); HashLock, AsaOptIn, LowFeeOnly, CallOneApp and RecurringPayment (logic signatures); Membership, Managed and a blank contract (native).
+Kinds that ship: Counter, Storage, ASA issuer, Vault and Consensus (applications); HashLock, AsaOptIn, LowFeeOnly and CallOneApp (logic signatures); Membership, Managed and a blank contract (native).
 
 ## Start
 

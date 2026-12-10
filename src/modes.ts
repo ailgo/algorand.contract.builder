@@ -5,7 +5,7 @@ import type { Kind } from './kinds.ts';
 import { asaToken } from './generators/asaToken.ts';
 import { consensus } from './generators/consensus.ts';
 import { counter, greeter } from './generators/counter.ts';
-import { asaOptIn, callOneApp, hashLock, lowFee, recurring } from './generators/lsig.ts';
+import { asaOptIn, callOneApp, hashLock, lowFee } from './generators/lsig.ts';
 import { blankApp, optInApp, updatableApp } from './generators/native.ts';
 import { vault } from './generators/vault.ts';
 
@@ -44,7 +44,8 @@ export const MODES: Mode[] = [
   },
   {
     id: 'logicsig-delegated', label: 'Logic signature · delegated', short: 'Lsig delegated', language: 'solidity', compiler: 'puya-sol',
-    kinds: [callOneApp, recurring, lowFee],
+    // The recurring payment kind in generators/lsig.ts is not offered: it does not yet pin its receiver.
+    kinds: [callOneApp, lowFee],
     about: 'The same kind of program, signed once by an account. Whoever holds the signed program can send, from that account, the transactions the program approves.',
     limits: [
       'Browser wallets do not sign programs. Signing is done on the command line (acb lsig sign), and the signed file is imported here.',

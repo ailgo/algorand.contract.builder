@@ -81,7 +81,6 @@ test('lint: a bare fee cap is told everything it leaves open; the hash lock is n
   assert.deepEqual(lintLsig(src('HashLock')), []);
   assert.deepEqual(lintLsig(src('CallOneApp')), []);
   assert.deepEqual(lintLsig(src('AsaOptIn')), []);
-  assert.deepEqual(lintLsig(src('RecurringPayment')), []);
   assert.ok(lintLsig('contract X is LogicSig { function f() external returns (bool) { require(Txn.fee() < 2, "no"); return Txn.typeEnum() == 6 && Txn.rekeyTo() == address(0); } }').some((l) => /message/.test(l.message)));
   assert.deepEqual(lintLsig('contract NotOne { }'), []);
 });
