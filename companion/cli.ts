@@ -22,19 +22,22 @@ const USAGE = `acb <command>
   build-toolchain [--jobs N]            build puya-sol and install Puya (npm run toolchain)
   doctor                                say what compilers this machine has
   compile <file> [options] [--out dir]  compile a .sol or .algo.ts file; write its programs
-  prove <file> [options] --out p.json   compile and pin: write a proof
+  prove <file> [options] --out p.json   compile and pin: write a proof  [--id --title --about]
   prove --check <proof.json>            compile a proof's sources again and compare
   verify <file|proof.json> --app <id>   compare an application on the chain with a compile
-  plan <file> --sender <addr> [--args '[…]']      print the deploy transactions, unsigned
+  plan <file> --sender <addr> [--args '[…]'] [--fund <Algos>]   print the deploy transactions, unsigned
   simulate <file> --sender <addr>       run the create against the network; nothing is signed or sent
-  deploy <file> [--args '[…]'] [--fund <Algos>]   create, fund and construct; signs with the environment's key
+  deploy <file> [--args '[…]'] [--fund <Algos>] [--max-fee <Algos>] [--dry-run]
+                                        create, fund and construct, in ten stages; signs with the environment's key
   lsig sign <program.bin> --out f.lsig  sign a logic signature for delegation
 
 Compiler options (Solidity): --optimization-level 0|1|2  --revert-strings default|strip
   --storage-hash keccak|sha256  --ensure-budget fn:N  --allow-divergence name   --logicsig
+Compiler options (Algorand TypeScript): --optimization-level 0|1|2
 Network: --network localnet|testnet|mainnet, or ALGORAND_NETWORK (default testnet).
 Signing: ALGORAND_DEPLOYER_MNEMONIC. MainNet also needs ALGORAND_DEPLOY_MAINNET=true and
-  --i-accept-unaudited-compiler.`;
+  --i-accept-unaudited-compiler.
+Reference: docs/acb.md`;
 
 class Usage extends Error {}
 type Args = { _: string[]; flags: Record<string, string[]> };

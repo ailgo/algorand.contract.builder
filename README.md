@@ -11,10 +11,10 @@ It is [contract.builder](https://github.com/AgenticPlace/contract.builder) joine
 Early. What has and has not been run by its authors (Ubuntu 24.04, g++ 13.3, puya-sol `5eed4d44`, solc 0.8.39, Puya 5.10.1, puya-ts 1.3.1):
 
 - **Run:** `npm run toolchain` end to end. Every built-in kind compiles, within the size limits, from the page and from `acb`; so does every Consensus ratio from 1:1 to 51:100 (about 3 KB each). Two compiles of one source give the same bytes. The 13 proofs in `public/proofs` prove again from their sources (`npm run proofs:check`).
-- **Run against TestNet, by simulation only:** the create of an application compiled from Solidity and of a native one; `acb verify` against a live application; and the recurring payment logic signature, which approves its one payment and refuses nine near-misses (another receiver, a larger amount, a shorter validity, another lease, a close-out, a rekey and so on: `ACB_NET_TESTS=1 npm test`).
-- **Wallets:** Parsec's adapter is tested against a stand-in for its socket and has not met a real Parsec; Pera has not been connected by hand.
-- **Not yet run: any signed transaction.** Deploys, calls, asset actions and wallet signing are built, and simulated where a simulation is possible. The second step of a Solidity deploy (fund, then `__postInit`) cannot be simulated before the application exists, so its first real run is yours. Use TestNet.
-- The opcode cost of the Consensus constructor at 13 and 100 seats has not been measured.
+- **Run against TestNet, read-only or by simulation:** the create of an application compiled from Solidity and of a native one; `acb verify` against a live application; reading global state in **Call**; a verify link checking a live application against a proof; and the four logic signatures with tests, each approving what it should and refusing its near-misses (`ACB_NET_TESTS=1 npm test`).
+- **In a browser, against a stand-in for Parsec:** connect, the network check, the Deploy ladder through "create simulated", a signing request and its refusal.
+- **Not yet run: any signed transaction**, a real Parsec, or Pera by hand. The second step of a Solidity deploy (fund, then `__postInit`) cannot be simulated before the application exists, so its first real run is yours. Use TestNet.
+- Not measured: the opcode cost of the Consensus constructor at 13 and 100 seats. Not seen: box display against a live application with boxes.
 - It uses algosdk alone; algokit-utils is not a dependency.
 - Tag `v0.0.1` was cut before the compiler had finished building; everything above describes `main`.
 
@@ -46,7 +46,7 @@ npm start             # builds the page and serves it at http://127.0.0.1:4041
 
 Do not clone with `--recursive`: the compiler's sources are large, and `npm run toolchain` fetches only the pinned commits, shallow.
 
-Without the toolchain the page still opens: the ASA mode and the Native mode work, and the Solidity modes say what is missing. `npx acb doctor` says what this machine has.
+Without the toolchain the page still opens: the ASA mode works, and the compiled modes say what is missing. `npx acb doctor` says what this machine has.
 
 No root? `node scripts/toolchain.mjs --check` prints how to unpack Boost under `toolchain/.deps` without it.
 
@@ -59,9 +59,9 @@ No root? `node scripts/toolchain.mjs --check` prints how to unpack Boost under `
    plan → simulate → your wallet signs → algod
 ```
 
-- **The companion** (`companion/`) is a small Node server with no dependencies. It listens on 127.0.0.1 only, answers only its own page (Host and Origin are checked), takes JSON only, and runs the compiler with a fixed argument list, in a scratch directory, without a shell. A request cannot name a path or an option outside an allowlist (`shared/flags.ts`). It never sees a key.
+- **The companion** (`companion/`) is a small Node server with no dependencies. It listens on 127.0.0.1 only, answers only its own page (Host and Origin are checked), takes JSON only, and runs the compiler with a fixed argument list, in a scratch directory, without a shell. A request cannot name a path or an option outside an allowlist (`shared/flags.ts`). It never sees a key. Its endpoints and guards: [`docs/companion.md`](docs/companion.md).
 - **The page** (`src/`) builds every transaction, simulates it against the network, shows what it will do and cost, and hands it to your wallet. Keys stay in the wallet.
-- **`acb`** (`companion/cli.ts`) does the same from a terminal: `compile`, `prove`, `verify`, `plan`, `simulate`, `deploy`, `lsig sign`.
+- **`acb`** (`companion/cli.ts`) does the same from a terminal: `compile`, `prove`, `verify`, `plan`, `simulate`, `deploy`, `lsig sign`. Reference: [`docs/acb.md`](docs/acb.md).
 - **`shared/`** is the code all three use: limits, flags, ARC-4 arguments, transaction plans, proofs.
 
 ## Deploying an application compiled from Solidity
@@ -75,13 +75,11 @@ Between the two, the application exists and refuses every call but `__postInit` 
 
 Each step is simulated before it is signed. The simulation supplies the box references and the fee.
 
-Deploy shows this as a ladder of ten stages, from "settings valid" to "verified live". **Compile and prepare** runs the first six without a signature: compile, limits, network, account and funds, and a simulation of the create. A stage that fails says why and what to do; a compiler message jumps to its line. Change the source and it compiles again by itself. A deploy that stopped half way is picked up after a reload. `acb deploy` prints the same stages.
+Deploy shows this as a ladder of ten stages, from "settings valid" to "verified live". **Compile and prepare** runs the first six without a signature. A stage that fails says why and what to do; a compiler message jumps to its line. Change the source and it compiles again by itself. A deploy that stopped half way is picked up after a reload. `acb deploy` prints the same stages. Every stage, each mode's path and MainNet are in [`docs/deploy.md`](docs/deploy.md).
 
 ## Proofs
 
-A proof is a JSON file that pins the sources, the compiler options, the compiler (commits and binary hash) and the SHA-256 of every program. **Prove** compiles the sources again on your machine and compares. **Verify live** fetches a deployed application's programs from the network and compares them byte for byte.
-
-Its **Live** section reads a deployed application's programs and compares them with the pins. A link of the form `#verify=testnet:<app id>:<proof id>` does both for anyone who opens it: checks the chain, then compiles the source on their machine.
+A proof is a JSON file that pins the sources, the compiler options, the compiler (commits and binary hash) and the SHA-256 of every program. **Prove it here** compiles the sources again on your machine and compares. **Live** reads a deployed application's programs from the network and compares them with the pins. A link of the form `#verify=testnet:<app id>:<proof id>` does both for anyone who opens it. The format is in [`docs/proofs.md`](docs/proofs.md).
 
 A proof says the bytes come from the source. It does not say the source is right.
 
@@ -110,7 +108,7 @@ From a terminal, `acb deploy` signs with `ALGORAND_DEPLOYER_MNEMONIC` on `ALGORA
 - `try/catch`, `delegatecall`, `selfdestruct`, salted `new` and `gasleft` are refused unless you accept, by name, that they diverge.
 - `libs/AVM.sol` is the compiler's own. A copy of it in your sources is refused: only the compiler's copy is wired to the AVM.
 
-See `ROADMAP.md` for what comes next.
+See [`ROADMAP.md`](ROADMAP.md) for what comes next, and [`docs/`](docs/README.md) for every document.
 
 ## Tests
 
@@ -125,9 +123,10 @@ Offline tests always run. Tests that need a compiler are skipped, by name, where
 ```
 toolchain/puya-sol   submodule, pinned (toolchain/pins.json)
 scripts/toolchain.mjs
-shared/              limits, flags, artifact, plan, proof, ARC-4 arguments
+shared/              limits, flags, artifact, plan, proof, state, ARC-4 arguments
 companion/           server, sandbox, compile-sol, compile-ts, cli (acb)
-src/                 the page: modes, kinds, generators, chain, panels
+src/                 the page: modes, kinds, generators, chain (algod, wallet, parsec, send), panels
+docs/                deploy, acb, companion, proofs, parsec
 public/docs          documents the page links to
 public/proofs        proofs that ship with it
 test/
