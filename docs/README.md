@@ -10,5 +10,6 @@
 | [`review.md`](review.md) | The TEAL of each shipped kind, read against its source: what was checked and what was found |
 | [`parsec.md`](parsec.md) | What the Parsec wallet offers over Parsec Connect, and what follows for this page |
 | [`../public/docs/consensus.md`](../public/docs/consensus.md) | The Consensus kind: ratios, motions, costs (served with the page) |
+| [`../CHANGELOG.md`](../CHANGELOG.md) | What changed and what was fixed, release by release |
 | [`../ROADMAP.md`](../ROADMAP.md) | What comes next, in order, and where each step stands |
 | [`../NOTICE`](../NOTICE) | The separately licensed works this uses |

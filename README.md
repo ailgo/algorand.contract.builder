@@ -31,7 +31,16 @@ Algorand has more than one thing it calls a contract. Each has a mode.
 | Asset (ASA) | A token made by one transaction. Nothing to compile | a form | none |
 | Native application | An application with what Solidity cannot express here: opt-in and per-account state, update and delete | Algorand TypeScript | puya-ts |
 
-Kinds that ship: Counter, Storage, ASA issuer, Vault and Consensus (applications); HashLock, AsaOptIn, LowFeeOnly, CallOneApp and RecurringPayment (logic signatures); Membership, Managed and a blank contract (native).
+Kinds that ship: Counter, Storage, ASA issuer, Vault and Consensus (applications); HashLock, AsaOptIn, LowFeeOnly, CallOneApp and RecurringPayment (logic signatures); Membership, Managed and a blank contract (native). What to know before using them:
+
+- **AsaOptIn** lets its account pay no fee by default: the opt-in is paid for from the same group (*Pay the fee from my wallet*). A fee above 0 lets anyone spend the account's Algos on repeated opt-ins.
+- **LowFeeOnly** checks only the fee. It is the smallest shape of a logic signature: never fund or sign it as it is.
+- **Vault** returns only what was deposited through `deposit()`; anything else sent to it stays there.
+- **ASA issuer**'s asset names the application as freeze and clawback, which wallets flag; use the ASA mode for an asset without them.
+- **Consensus** seats are fixed for good. Motions can be given an expiry and ayes made withdrawable; both are off by default.
+- **Membership** keeps its counts when a member leaves by ClearState.
+
+Every fix is listed in [`CHANGELOG.md`](CHANGELOG.md), with the reading behind it in [`docs/review.md`](docs/review.md).
 
 ## Start
 
@@ -109,7 +118,7 @@ From a terminal, `acb deploy` signs with `ALGORAND_DEPLOYER_MNEMONIC` on `ALGORA
 - `try/catch`, `delegatecall`, `selfdestruct`, salted `new` and `gasleft` are refused unless you accept, by name, that they diverge.
 - `libs/AVM.sol` is the compiler's own. A copy of it in your sources is refused: only the compiler's copy is wired to the AVM.
 
-See [`ROADMAP.md`](ROADMAP.md) for what comes next, and [`docs/`](docs/README.md) for every document.
+See [`ROADMAP.md`](ROADMAP.md) for what comes next, [`CHANGELOG.md`](CHANGELOG.md) for what changed, and [`docs/`](docs/README.md) for every document.
 
 ## Tests
 
