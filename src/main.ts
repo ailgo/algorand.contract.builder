@@ -3,7 +3,7 @@
 import './skin.css';
 import './extra.css';
 import { NETWORKS, type NetworkId } from '../shared/networks.ts';
-import { ROUND_SECONDS, balance, customNode, nodeOf, onStatus, refresh, setCustomNode, statusOf } from './chain/algod.ts';
+import { ROUND_SECONDS, balance, customNode, localnetRunning, nodeOf, onStatus, refresh, setCustomNode, statusOf } from './chain/algod.ts';
 import { algos } from '../shared/limits.ts';
 import { health } from './companion.ts';
 import { createEditor } from './editor.ts';
@@ -12,7 +12,7 @@ import { MODES, modeById } from './modes.ts';
 import { buildPanel, setSyncSource } from './panels/build.ts';
 import { deployPanel } from './panels/deploy.ts';
 import { interactPanel } from './panels/interact.ts';
-import { proofsPanel } from './panels/proofs.ts';
+import { openVerify, proofsPanel } from './panels/proofs.ts';
 import { txnsPanel } from './panels/txns.ts';
 import { clearHistory, decodeShare, encodeShare, loadHistory, loadWork, pushHistory, saveWork, type Work } from './store.ts';
 import { $, S, closeDialog, copy, editorHook, input, kv, mainnet, currentSource, download, fileName, h, kind, log, message, openDialog, opts, optsKey, regenerate, setDraw, short, title, wallet, work, type Panel } from './ui.ts';
@@ -108,6 +108,7 @@ function openNetworks(): void {
   const pick = async (id: NetworkId): Promise<void> => {
     closeDialog();
     if (id === 'mainnet' && !(await agreeToMainnet())) { log('info', 'Still on ' + NETWORKS[wallet.activeNetwork()].label + '.'); return; }
+    if (id === 'localnet' && !(await localnetRunning())) { log('error', `No LocalNet answers at ${nodeOf('localnet').url}. Start one with "algokit localnet start", then choose it again.`); return; }
     await wallet.setNetwork(id);
     renderAll();
     const st = await refresh(id);
@@ -118,6 +119,8 @@ function openNetworks(): void {
   };
   const st = statusOf(cur);
   const own = customNode(cur);
+  const localBadge = h('span', { class: 'meta' }, 'on this machine · looking…');
+  void localnetRunning().then((up) => { localBadge.textContent = up ? 'on this machine · running' : 'on this machine · not running (algokit localnet start)'; });
   const url = input('Node address', { value: own?.url ?? '', placeholder: NETWORKS[cur].algod[0].url, help: 'An algod of your own for this network. Empty: the public nodes. It is checked against the network\'s genesis hash before anything is sent through it.' });
   const token = input('Token', { value: own?.token ?? '', placeholder: 'empty for a public node' });
   const useNode = async (clear: boolean): Promise<void> => {
@@ -138,7 +141,7 @@ function openNetworks(): void {
     h('div', { class: 'group' }, h('h3', {}, 'Change network'),
       h('div', { class: 'list' }, ...(['testnet', 'mainnet', 'localnet'] as NetworkId[]).map((id) => h('button', { class: 'item', type: 'button', 'aria-current': String(id === cur), onclick: () => void pick(id) },
         h('span', { class: 'name' }, NETWORKS[id].label), h('span', { class: 'meta mono' }, hostOf(nodeOf(id).url)),
-        h('span', { class: 'meta' }, id === 'testnet' ? 'free test Algos, nothing at stake' : id === 'mainnet' ? 'real funds' : 'on this machine (algokit localnet)')))),
+        id === 'localnet' ? localBadge : h('span', { class: 'meta' }, id === 'testnet' ? 'free test Algos, nothing at stake' : 'real funds')))),
       h('p', { class: 'help', style: 'margin-top:10px' }, 'TestNet Algos are free from a dispenser: bank.testnet.algorand.network or lora.algokit.io/testnet/fund.')),
     h('details', { class: 'group' }, h('summary', {}, `Your own node for ${NETWORKS[cur].label}`), url.el, token.el,
       h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => void useNode(false) }, 'Use this node'), own ? h('button', { class: 'btn small', type: 'button', onclick: () => void useNode(true) }, 'Back to the public nodes') : null))), true);
@@ -292,6 +295,9 @@ $('clearLog').addEventListener('click', () => $('log').replaceChildren());
 $<HTMLDialogElement>('dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeDialog(); });
 wallet.onWalletChange(() => { renderTop(); if (S.panel !== 'build' || S.mode.id === 'asa') renderPanel(); });
 
+// #verify=<network>:<application id>:<proof id> opens a shipped proof and checks the application against it.
+const verifyHash = /^#verify=(localnet|testnet|mainnet):(\d+):([\w.-]+)$/.exec(location.hash);
+if (verifyHash) history.replaceState(null, '', location.pathname + location.search);
 const sharedHash = /^#s=(.+)$/.exec(location.hash)?.[1];
 const shared = sharedHash ? decodeShare(sharedHash) : null;
 if (sharedHash) history.replaceState(null, '', location.pathname + location.search);
@@ -312,6 +318,28 @@ wallet.resume();
 void checkHealth();
 onStatus((st) => { if (st.net === wallet.activeNetwork()) renderTop(); });
 void refresh(wallet.activeNetwork());
+async function runVerifyLink(m: RegExpExecArray): Promise<void> {
+  const [, n, appId, id] = m;
+  const network = n as NetworkId;
+  if (network !== wallet.activeNetwork()) { await wallet.setNetwork(network); renderAll(); }
+  await checkHealth();
+  await openVerify(network, appId, decodeURIComponent(id));
+}
+if (verifyHash) void runVerifyLink(verifyHash);
+// A link pasted into a tab that already shows the page changes only the part after #: no reload.
+window.addEventListener('hashchange', () => {
+  const v = /^#verify=(localnet|testnet|mainnet):(\d+):([\w.-]+)$/.exec(location.hash);
+  const sh = /^#s=(.+)$/.exec(location.hash)?.[1];
+  if (!v && !sh) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (v) { void runVerifyLink(v); return; }
+  const w = decodeShare(sh!);
+  if (!w) { log('error', 'That share link could not be read.'); return; }
+  const mine = loadWork();
+  if (mine) pushHistory(mine, 'Before shared link');
+  load(w);
+  log('info', 'Loaded a contract from a shared link. Read it before you deploy it: a link can carry any code.');
+});
 // Keeps the round on screen current while the page is in view; a network that stops answering shows within the minute.
 setInterval(() => { if (!document.hidden) void refresh(wallet.activeNetwork()); }, Math.round(ROUND_SECONDS * 8) * 1000);
 mainnet.ask = agreeToMainnet;

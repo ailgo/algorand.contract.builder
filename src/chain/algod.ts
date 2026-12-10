@@ -4,6 +4,7 @@ import { NETWORKS, type NetworkId } from '../../shared/networks.ts';
 import { noResources, type Resources } from '../../shared/plan.ts';
 import type { LiveApp } from '../../shared/proof.ts';
 import { toBase64 } from '../../shared/hash.ts';
+import type { RawValue } from '../../shared/state.ts';
 
 const clients = new Map<string, algosdk.Algodv2>();
 const which: Partial<Record<NetworkId, number>> = {};
@@ -181,4 +182,35 @@ export function explain(failure: string): string {
 export async function confirmed(net: NetworkId, txId: string): Promise<{ round: bigint; appId?: bigint; assetId?: bigint; logs: Uint8Array[] }> {
   const r = await algosdk.waitForConfirmation(algod(net), txId, 12);
   return { round: r.confirmedRound ?? 0n, appId: r.applicationIndex, assetId: r.assetIndex, logs: r.logs ?? [] };
+}
+
+/** What an application holds: its global state, the boxes it keeps, and one account's local state. */
+export type AppState = { global: RawValue[]; local: RawValue[] | null; boxes: { name: Uint8Array; size: number; value?: Uint8Array }[]; moreBoxes: boolean };
+const kv = (list: { key: Uint8Array; value: { type: number; bytes: Uint8Array; uint: bigint } }[] | undefined): RawValue[] =>
+  (list ?? []).map((x) => (x.value.type === 1 ? { key: x.key, bytes: x.value.bytes } : { key: x.key, uint: BigInt(x.value.uint) }));
+export async function appState(net: NetworkId, appId: bigint, account?: string, o: { boxes?: number; values?: number } = {}): Promise<AppState> {
+  const app = await withFailover(net, (c) => c.getApplicationByID(appId).do());
+  if (!app.params) throw new Error(`Application ${appId} has been deleted.`);
+  let local: RawValue[] | null = null;
+  if (account) {
+    try { local = kv((await withFailover(net, (c) => c.accountApplicationInformation(account, appId).do())).appLocalState?.keyValue as never); }
+    catch (e) { if ((e as { status?: number }).status !== 404) throw e; }
+  }
+  const want = o.boxes ?? 50;
+  const listed = await withFailover(net, (c) => c.getApplicationBoxes(appId).max(want + 1).do());
+  const names = listed.boxes.map((b) => b.name);
+  const boxes = await Promise.all(names.slice(0, want).map(async (name, i) => {
+    if (i >= (o.values ?? 12)) return { name, size: -1 };
+    const b = await withFailover(net, (c) => c.getApplicationBoxByName(appId, name).do());
+    return { name, size: b.value.length, value: b.value };
+  }));
+  return { global: kv(app.params.globalState as never), local, boxes, moreBoxes: names.length > want };
+}
+
+/** Whether a LocalNet answers on this machine, asked briefly: a LocalNet that is not running is the usual case. */
+export async function localnetRunning(ms = 1500): Promise<boolean> {
+  const n = nodeOf('localnet');
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(`${n.url}/health`, { signal: ctl.signal }); return r.ok; } catch { return false; } finally { clearTimeout(t); }
 }

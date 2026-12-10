@@ -53,3 +53,9 @@ button.rung-line:hover { color: #fff; }
 .rung.done .rung-line { color: #e6c98a; }
 .item.failed { border-color: rgba(255, 77, 79, .4); color: #ffb3b3; }
 .help.warn { color: #ffb3a1; }
+
+/* state */
+table.state { width: 100%; border-collapse: collapse; font-size: .76rem; }
+table.state td { padding: 3px 6px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+table.state td:first-child { width: 34%; }
+details.box { margin: 3px 0; } details.box summary { cursor: pointer; font-size: .78rem; }

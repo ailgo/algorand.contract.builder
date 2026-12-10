@@ -230,3 +230,20 @@ test('nodes: a node of your own is https, or http on this machine, and nothing e
   setCustomNode('testnet', null);
   assert.equal(customNode('testnet'), null); assert.equal(nodesOf('testnet').length, 2);
 });
+
+test('state: values are named and typed from the description, and the rest shown as they are', async () => {
+  const { decodeAs, keyText, named, words } = await import('../shared/state.ts');
+  const enc = (t: string): Uint8Array => new TextEncoder().encode(t);
+  const owner = new Uint8Array(32).fill(7);
+  const keys = { owner: { keyType: 'AVMString', valueType: 'address', key: Buffer.from('owner').toString('base64') }, n: { keyType: 'AVMString', valueType: 'AVMUint64', key: Buffer.from('n').toString('base64') } };
+  const shown = named([{ key: enc('zz'), bytes: enc('hello') }, { key: enc('n'), uint: 5n }, { key: enc('owner'), bytes: owner }, { key: Uint8Array.from([0, 1, 255]), uint: 9n }], keys);
+  assert.deepEqual(shown.map((x) => x.name), ['owner', 'n', '0x0001ff', 'zz'], 'described keys first, in their order');
+  assert.equal(shown[0].value, algosdk.encodeAddress(owner)); assert.equal(shown[1].value, '5'); assert.equal(shown[3].value, '"hello"');
+  assert.equal(decodeAs('uint256', { key: enc('x'), bytes: Uint8Array.from([...new Uint8Array(31), 42]) }), '42');
+  assert.equal(decodeAs('AVMBytes', { key: enc('x'), bytes: Uint8Array.from([1, 2]) }), '0x0102');
+  assert.equal(decodeAs('uint64', { key: enc('x'), uint: 3n }), '3');
+  assert.equal(keyText(enc('a'.repeat(70))).length, 65);
+  const page = new Uint8Array(64 * 32); page[31] = 1; page[5 * 32 + 31] = 2;
+  assert.deepEqual(words(page).map((w) => [w.at, w.uint]), [[0, 1n], [5, 2n]]);
+  assert.deepEqual(words(new Uint8Array(64)), []);
+});

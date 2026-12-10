@@ -1,10 +1,13 @@
 // Proofs: sources pinned to the programs they compile to. Nothing in a proof file is trusted:
 // the check is a fresh compile on this machine, compared hash by hash.
+import { sha256Hex } from '../../shared/hash.ts';
+import { NETWORKS, isNetworkId, type NetworkId } from '../../shared/networks.ts';
 import { checkProof, isProof, type Check, type Proof } from '../../shared/proof.ts';
+import { liveApp } from '../chain/algod.ts';
 import { compileSol, compileTs } from '../companion.ts';
 import { modeById } from '../modes.ts';
 import { pushHistory } from '../store.ts';
-import { S, h, kv, log, message, openDialog, renderAll, renderPanel, title, work } from '../ui.ts';
+import { S, copy, explorer, h, input, kv, log, message, net, openDialog, renderAll, renderPanel, title, work } from '../ui.ts';
 
 type Entry = { id: string; title: string; about: string; mode: string };
 let index: Entry[] | null = null;
@@ -34,6 +37,64 @@ function show(p: Proof): void {
   open = p; checked = null;
   S.viewing = { title: `${p.title} · ${p.entry}`, text: p.sources[p.entry] ?? '', language: p.entry.endsWith('.ts') ? 'typescript' : 'solidity' };
   renderPanel();
+}
+
+// ── live ─────────────────────────────────────────────────────────────────────
+// Whether an application on a network holds the programs a proof pins. That needs no compiler: the
+// chain's programs are hashed and compared with the pins. Whether the pins come from the source is
+// the other half, "Prove it here"; with both, the application is the source on screen.
+type Live = { network: NetworkId; appId: string; state: 'checking' | 'same' | 'different' | 'error'; note: string };
+const lives = new Map<string, Live>();
+const liveKey = (p: Proof, network: string, appId: string): string => `${p.id}/${network}/${appId}`;
+async function checkOnChain(p: Proof, network: NetworkId, appId: string): Promise<void> {
+  const k = liveKey(p, network, appId);
+  lives.set(k, { network, appId, state: 'checking', note: '' }); renderPanel();
+  try {
+    const app = await liveApp(network, BigInt(appId));
+    const [a, c] = await Promise.all([sha256Hex(app.approval), sha256Hex(app.clear)]);
+    const match = p.programs.filter((g) => g.file === 'approval.bin').map((g) => ({ g, clear: p.programs.find((x) => x.contract === g.contract && x.file === 'clear.bin') }))
+      .find(({ g, clear }) => g.sha256 === a && clear?.sha256 === c);
+    const note = match ? `holds ${match.g.contract} exactly: approval ${a.slice(0, 12)}…, clear ${c.slice(0, 12)}…` : `holds other programs: approval ${a.slice(0, 12)}…, clear ${c.slice(0, 12)}…`;
+    lives.set(k, { network, appId, state: match ? 'same' : 'different', note });
+    log(match ? 'ok' : 'error', `${NETWORKS[network].label} application ${appId} ${note}.${match ? ' Prove the source here to close the loop.' : ''}`, explorer(network, 'app', appId));
+  } catch (e) { lives.set(k, { network, appId, state: 'error', note: message(e) }); }
+  renderPanel();
+}
+const verifyLink = (p: Proof, network: string, appId: string): string => `${location.origin}${location.pathname}#verify=${network}:${appId}:${encodeURIComponent(p.id)}`;
+/** Opens a shipped proof and checks an application against it: what a #verify= link asks for. */
+export async function openVerify(network: NetworkId, appId: string, id: string): Promise<void> {
+  try {
+    const r = await fetch(`proofs/${encodeURIComponent(id)}.json`);
+    if (!r.ok) throw new Error(`There is no proof named "${id}" here.`);
+    const p: unknown = await r.json();
+    if (!isProof(p)) throw new Error('not a proof file');
+    S.panel = 'proofs';
+    show(p);
+    renderAll();
+    await checkOnChain(p, network, appId);
+    if (S.health && (p.toolchain.compiler === 'puya-sol' ? S.health.puyaSol : S.health.puyaTs)) await verify(p);
+    else log('info', `Only the chain was checked: compiling "${p.title}" needs ${p.toolchain.compiler} on this machine.`);
+  } catch (e) { log('error', `Verify link: ${message(e)}`); }
+}
+function liveGroup(p: Proof): HTMLElement | null {
+  if (p.mode === 'logicsig-account' || p.mode === 'logicsig-delegated') return null;
+  const said = (p.record ?? []).filter((r) => r.appId && isNetworkId(r.network));
+  const id = input('Application id', { placeholder: `an application on ${NETWORKS[net()].label}` });
+  const row = (network: NetworkId, appId: string, claim: string): HTMLElement => {
+    const l = lives.get(liveKey(p, network, appId));
+    return h('div', { class: 'live-row' },
+      h('div', { class: 'row' }, h('span', { class: 'mono' }, `${NETWORKS[network].label} · ${appId}`), claim ? h('span', { class: 'meta' }, claim) : null, h('span', { class: 'grow' }),
+        h('button', { class: 'btn small', type: 'button', disabled: l?.state === 'checking', onclick: () => void checkOnChain(p, network, appId) }, l?.state === 'checking' ? 'Reading…' : l ? 'Check again' : 'Check the chain'),
+        h('button', { class: 'link', type: 'button', onclick: () => void copy(verifyLink(p, network, appId), 'Verify link') }, 'copy link')),
+      l && l.state !== 'checking' ? h('div', { class: l.state === 'same' ? 'ok' : 'err' }, `${l.state === 'same' ? '✓' : '✕'} ${l.note}`) : null);
+  };
+  const extra = [...lives.entries()].filter(([k, l]) => k.startsWith(`${p.id}/`) && !said.some((r) => r.network === l.network && r.appId === l.appId)).map(([, l]) => l);
+  return h('div', { class: 'group' }, h('h3', {}, 'Live'),
+    h('p', { class: 'help', style: 'margin-bottom:8px' }, 'Reads an application\'s programs from the chain and compares them with the pins. A link carries the check to anyone: it opens this proof, reads the chain, and compiles the source on their machine.'),
+    ...said.map((r) => row(r.network as NetworkId, r.appId!, 'as its author says')),
+    ...extra.map((l) => row(l.network, l.appId, '')),
+    h('div', { class: 'row', style: 'align-items:flex-end' }, h('div', { class: 'grow' }, id.el),
+      h('button', { class: 'btn small', type: 'button', style: 'margin-bottom:12px', onclick: () => { const v = id.input.value.trim(); if (!/^\d+$/.test(v)) { log('error', 'Application id: a number.'); return; } void checkOnChain(p, net(), v); } }, 'Check')));
 }
 
 async function verify(p: Proof): Promise<void> {
@@ -102,7 +163,8 @@ export function proofsPanel(): HTMLElement[] {
       })),
     Object.keys(p.sources).length > 1 ? h('div', { class: 'group' }, h('h3', {}, 'Files'), ...Object.keys(p.sources).map((f) => h('button', { class: 'item', type: 'button', onclick: () => { S.viewing = { title: `${p.title} · ${f}`, text: p.sources[f], language: f.endsWith('.ts') ? 'typescript' : 'solidity' }; renderPanel(); } }, h('span', { class: 'name mono' }, f)))) : null,
     p.docs?.length ? h('div', { class: 'group' }, h('h3', {}, 'Documents'), ...p.docs.map((d) => h('button', { class: 'item', type: 'button', onclick: () => openDialog(d.title, h('div', { class: 'dlg-body' }, h('pre', { class: 'doc' }, d.content)), true) }, h('span', { class: 'name' }, d.title)))) : null,
-    p.record?.length ? h('div', { class: 'group' }, h('h3', {}, 'Said to be live at'), h('p', { class: 'help' }, 'As the proof\'s author says. Open the application in the Call view and compare it with the chain.'), ...p.record.map((r) => kv(r.network, `${r.appId ? `application ${r.appId}` : r.address ?? ''}${r.note ? ` · ${r.note}` : ''}`))) : null,
-  ].filter((x): x is HTMLDivElement => !!x));
+    liveGroup(p),
+    p.record?.some((r) => !r.appId) ? h('div', { class: 'group' }, h('h3', {}, 'Said to be live at'), h('p', { class: 'help' }, 'As the proof\'s author says. Open the application in the Call view and compare it with the chain.'), ...p.record.map((r) => kv(r.network, `${r.appId ? `application ${r.appId}` : r.address ?? ''}${r.note ? ` · ${r.note}` : ''}`))) : null,
+  ].filter((x): x is HTMLElement => !!x));
   return [body];
 }

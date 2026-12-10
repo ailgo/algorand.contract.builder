@@ -27,12 +27,13 @@ const keyOf = (a: AppArtifact): string => `${net()}/${a.approval.sha256}`;
 // ── the ladder ───────────────────────────────────────────────────────────────
 // Every stage between a form and a live program, each with a state and a sentence. The first
 // three are read off the page as it stands; the rest are remembered for the program compiled.
-type StageId = 'settings' | 'compiled' | 'limits' | 'network' | 'account' | 'simCreate' | 'create' | 'simCtor' | 'ctor' | 'verified';
+type StageId = 'settings' | 'compiled' | 'limits' | 'network' | 'account' | 'simCreate' | 'create' | 'simCtor' | 'ctor' | 'verified' | 'lsigFunded' | 'lsigSigned';
 type StageState = 'waiting' | 'running' | 'done' | 'failed' | 'stale';
 type Stage = { id: StageId; label: string; state: StageState; note: string; fix?: string; lines?: { text: string; line?: number }[]; link?: string };
 const LABEL: Record<StageId, string> = {
   settings: 'Settings valid', compiled: 'Compiled', limits: 'Within the limits', network: 'Network reachable', account: 'Account connected and funded',
   simCreate: 'Create simulated', create: 'Created', simCtor: 'Constructor simulated', ctor: 'Funded and constructed', verified: 'Verified live',
+  lsigFunded: 'Program account funded', lsigSigned: 'Signed by the delegating account',
 };
 const kept: { key: string; stages: Partial<Record<StageId, { state: StageState; note: string; fix?: string; link?: string }>> } = { key: '', stages: {} };
 const keptKey = (): string => { const a = artifact(); return `${net()}/${wallet.account() ?? ''}/${a ? (a.kind === 'app' ? a.approval.sha256 : a.program.sha256) : ''}`; };
@@ -43,7 +44,7 @@ function mark(id: StageId, state: StageState, note = '', fix?: string, link?: st
 }
 const stagesFor = (): StageId[] => (S.mode.id === 'application' ? ['settings', 'compiled', 'limits', 'network', 'account', 'simCreate', 'create', 'simCtor', 'ctor', 'verified']
   : S.mode.id === 'native-app' ? ['settings', 'compiled', 'limits', 'network', 'account', 'simCreate', 'create', 'verified']
-    : ['settings', 'compiled', 'limits', 'network']);
+    : S.mode.id === 'logicsig-account' ? ['settings', 'compiled', 'limits', 'network', 'lsigFunded'] : ['settings', 'compiled', 'limits', 'network', 'lsigSigned']);
 
 /** A compiler message, and the line of the entry file it points at, when it names one. */
 function located(message: string): { text: string; line?: number } {
@@ -89,6 +90,10 @@ function ladder(): Stage[] {
       st.state = 'done'; st.note = `application ${c.appId}`; st.link = explorer(net(), 'app', c.appId.toString());
     } else if (id === 'ctor' && a?.kind === 'app' && created.get(keyOf(a))?.constructed) {
       st.state = 'done'; st.note = kept.stages.ctor?.note ?? 'done';
+    } else if (id === 'lsigSigned' && a?.kind === 'lsig' && delegated?.program === a.program.sha256) {
+      st.state = 'done'; st.note = `${delegated.signer.slice(0, 6)}…${delegated.signer.slice(-4)} has delegated to ${a.name}`;
+    } else if (id === 'lsigSigned' && isFresh) {
+      st.note = 'Sign the program with acb lsig sign and load the file below.';
     } else if (isFresh && kept.stages[id]) Object.assign(st, kept.stages[id]);
     else if (isFresh && a?.kind === 'app' && created.get(keyOf(a)) && (id === 'network' || id === 'account' || id === 'simCreate' || (id === 'simCtor' && created.get(keyOf(a))!.constructed))) { st.state = 'done'; st.note = 'passed when the application was created'; }
     // Nothing after a stage that has not passed can be known.
@@ -138,7 +143,17 @@ async function prepareDeploy(o: { auto?: boolean } = {}): Promise<void> {
     const st = await refresh(network);
     if (!st.ok) { mark('network', 'failed', st.error, 'Check the connection, or choose another node from the network button.'); return; }
     mark('network', 'done', `${NETWORKS[network].label} · ${new URL(st.node).host} · round ${st.round}${st.movedFrom ? ` · ${st.movedFrom} did not answer` : ''}`);
-    if (a.kind !== 'app') return;
+    if (a.kind !== 'app') {
+      if (S.mode.id !== 'logicsig-account') return;
+      const address = lsigAddress(fromBase64(a.program.b64));
+      mark('lsigFunded', 'running', 'reading the program account');
+      try {
+        const b = await balance(network, address);
+        if (b.amount === 0n) mark('lsigFunded', 'failed', `${address.slice(0, 6)}…${address.slice(-4)} holds nothing.`, `Send it at least ${algos(100_000)} Algos (the minimum balance) plus what it is to pay out, from the form below or any wallet.`);
+        else mark('lsigFunded', 'done', `${address.slice(0, 6)}…${address.slice(-4)} · ${algos(b.amount)} Algos · ${algos(b.spendable)} spendable`);
+      } catch (e) { mark('lsigFunded', 'failed', message(e)); }
+      return;
+    }
     const me = wallet.account();
     if (!me) { mark('account', 'failed', 'No wallet is connected.', 'Connect a wallet (top right), then prepare again.'); return; }
     mark('account', 'running', 'reading the balance');
@@ -207,6 +222,9 @@ function downloads(a: AppArtifact | LsigArtifact): HTMLElement {
       const c = S.compiled!;
       const req = compileRequest();
       const p = makeProof({ id: title().toLowerCase(), title: title(), about: kind()?.about ?? '', mode: S.mode.id, entry: req.entry, sources: req.sources, flags: req.flags, result: c.result });
+      // Where this browser created it: a claim the Proofs view checks against the chain, never believes.
+      const mine = loadDeployments().filter((d) => a.kind === 'app' && d.key.endsWith(`/${a.approval.sha256}`));
+      if (mine.length) p.record = mine.map((d) => ({ network: d.key.split('/')[0], appId: d.appId, note: d.constructed ? 'created and constructed from this browser' : 'created from this browser; constructor not yet run' }));
       download(`${title()}.proof.json`, JSON.stringify(p, null, 2), 'application/json');
       log('info', 'Proof written: the source, the options, the compiler and the hash of each program. Anyone with the same compiler can check it.');
     } catch (e) { log('error', message(e)); }

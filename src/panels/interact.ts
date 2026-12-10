@@ -8,7 +8,8 @@ import { isNetworkId } from '../../shared/networks.ts';
 import { bareCall, methodCall, noResources, payment, withFee } from '../../shared/plan.ts';
 import { checkLive } from '../../shared/proof.ts';
 import type { Arc56, Arc56Method } from '../../shared/types.ts';
-import { balance, explain, liveApp, params, simulate } from '../chain/algod.ts';
+import { appState, balance, explain, liveApp, params, simulate, type AppState } from '../chain/algod.ts';
+import { keyText, named, words, type Arc56Keys, type Shown } from '../../shared/state.ts';
 import { forgetApp, loadApps, rememberApp } from '../store.ts';
 import { S, artifact, explorer, h, input, kv, log, message, net, renderPanel, wallet, type Target } from '../ui.ts';
 import { act } from './act.ts';
@@ -49,6 +50,7 @@ function sourceError(arc56: Arc56, failure: string): string | null {
 }
 
 let maxFeeText = '0.02';
+let state: { key: string; at: number; s?: AppState; error?: string; open: Set<string> } | null = null;
 let live: { key: string; text: string; ok: boolean } | null = null;
 let acct: { key: string; text: string } | null = null;
 
@@ -144,6 +146,43 @@ function chooser(): HTMLElement {
     h('button', { class: 'btn', type: 'button', onclick: () => void open() }, 'Open'));
 }
 
+function rows(list: Shown[]): HTMLElement {
+  if (!list.length) return h('p', { class: 'help' }, 'Nothing stored.');
+  return h('table', { class: 'state' }, ...list.map((x) => h('tr', { title: `raw ${x.raw}` }, h('td', { class: 'mono' }, x.name), h('td', { class: 'meta' }, x.type), h('td', { class: 'mono' }, x.value))));
+}
+function stateGroup(t: Target): HTMLElement {
+  const key = `${t.network}/${t.appId}`;
+  const keys = ((t.arc56.state as { keys?: Arc56Keys } | undefined)?.keys) ?? {};
+  const read = async (): Promise<void> => {
+    state = { key, at: Date.now(), open: state?.key === key ? state.open : new Set() };
+    renderPanel();
+    try { state = { ...state, s: await appState(t.network, t.appId, wallet.account() ?? undefined) }; } catch (e) { state = { ...state, error: message(e) }; }
+    renderPanel();
+  };
+  const st = state?.key === key ? state : null;
+  const s = st?.s;
+  const box = (b: AppState['boxes'][number]): HTMLElement => {
+    const id = toBase64(b.name);
+    const w = b.value ? words(b.value) : [];
+    const named32 = Object.entries(keys.box ?? {}).find(([, k]) => k.key === id)?.[0];
+    return h('details', { class: 'box', open: st!.open.has(id), ontoggle: (e: Event) => { if ((e.target as HTMLDetailsElement).open) st!.open.add(id); else st!.open.delete(id); } },
+      h('summary', {}, h('span', { class: 'mono' }, named32 ?? keyText(b.name)), h('span', { class: 'meta' }, b.size < 0 ? ' · not read' : ` · ${b.size} bytes${b.value && b.size % 32 === 0 ? ` · ${w.length} word${w.length === 1 ? '' : 's'} not zero` : ''}`)),
+      !b.value ? h('p', { class: 'help' }, 'Only the first boxes are read; this one is listed.') :
+        b.size % 32 === 0 ? (w.length ? h('table', { class: 'state' }, ...w.map((x) => h('tr', {}, h('td', { class: 'meta' }, `word ${x.at}`), h('td', { class: 'mono' }, x.uint < 1n << 64n ? x.uint.toString() : `0x${x.hex}`)))) : h('p', { class: 'help' }, 'Every word is zero.'))
+          : h('div', { class: 'mono', style: 'word-break:break-all;font-size:.74rem' }, Array.from(b.value.subarray(0, 256), (x) => x.toString(16).padStart(2, '0')).join('') + (b.size > 256 ? '…' : '')));
+  };
+  return h('div', { class: 'group' }, h('h3', {}, 'State'),
+    h('div', { class: 'row', style: 'margin-bottom:8px' }, h('button', { class: 'btn small', type: 'button', onclick: () => void read() }, s || st?.error ? 'Read again' : 'Read state'),
+      st ? h('span', { class: 'help' }, st.s || st.error ? `read ${new Date(st.at).toLocaleTimeString()}` : 'reading…') : h('span', { class: 'help' }, 'Straight from the chain. No wallet needed.')),
+    st?.error ? h('div', { class: 'err' }, st.error) : null,
+    s ? h('div', {},
+      h('div', { class: 'help', style: 'margin:4px 0' }, 'Global'), rows(named(s.global, keys.global)),
+      wallet.account() ? h('div', {}, h('div', { class: 'help', style: 'margin:8px 0 4px' }, `Local, for ${wallet.account()!.slice(0, 6)}…`), s.local ? rows(named(s.local, keys.local)) : h('p', { class: 'help' }, 'This account has not opted in.')) : null,
+      h('div', { class: 'help', style: 'margin:8px 0 4px' }, `Boxes (${s.boxes.length}${s.moreBoxes ? '+' : ''})`),
+      s.boxes.length ? h('div', {}, ...s.boxes.map(box)) : h('p', { class: 'help' }, 'None.'),
+      t.compiler === 'puya-sol' ? h('p', { class: 'help', style: 'margin-top:6px' }, 'Solidity storage is kept in boxes named by a hash of the slot, in pages of 64 words; immutables are in global state.') : null) : null);
+}
+
 export function interactPanel(): HTMLElement[] {
   const body = h('div', { class: 'panel-body' });
   const t = S.target && S.target.network === net() && isNetworkId(S.target.network) ? S.target : null;
@@ -190,6 +229,7 @@ export function interactPanel(): HTMLElement[] {
       writes.length && !wallet.account() ? h('p', { class: 'help', style: 'margin-bottom:8px' }, 'Sending needs a connected wallet. Simulate works without one.') : null,
       ...writes.map((m) => card(t, m))),
   );
+  body.append(stateGroup(t));
   const bare = bareCard(t);
   if (bare) body.append(bare);
   return [body];

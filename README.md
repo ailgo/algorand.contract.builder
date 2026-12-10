@@ -81,7 +81,13 @@ Deploy shows this as a ladder of ten stages, from "settings valid" to "verified 
 
 A proof is a JSON file that pins the sources, the compiler options, the compiler (commits and binary hash) and the SHA-256 of every program. **Prove** compiles the sources again on your machine and compares. **Verify live** fetches a deployed application's programs from the network and compares them byte for byte.
 
+Its **Live** section reads a deployed application's programs and compares them with the pins. A link of the form `#verify=testnet:<app id>:<proof id>` does both for anyone who opens it: checks the chain, then compiles the source on their machine.
+
 A proof says the bytes come from the source. It does not say the source is right.
+
+## Calling an application
+
+**Call** opens an application by id, with the description from the current compile, a proof or an ARC-56 file. Read-only methods answer by simulation with no wallet; the rest are simulated, then signed. **State** reads global, local and box state from the chain, named and typed where the description says; Solidity storage boxes show their non-zero words.
 
 ## Networks and wallets
 
