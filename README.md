@@ -17,7 +17,7 @@ Early. What has and has not been run by its authors (Ubuntu 24.04, g++ 13.3, puy
 - **Not yet run: any signed transaction**, a real Parsec, or Pera by hand. The second step of a Solidity deploy (fund, then `__postInit`) cannot be simulated before the application exists, so its first real run is yours. Use TestNet.
 - Not measured: the opcode cost of the Consensus constructor at 13 and 100 seats. Not seen: box display against a live application with boxes.
 - It uses algosdk alone; algokit-utils is not a dependency.
-- Tag `v0.0.1` was cut before the compiler had finished building; everything above describes `main`.
+- Release `v0.0.2` is the first with the compiler working; tag `v0.0.1` was cut before it had finished building.
 
 ## The modes
 

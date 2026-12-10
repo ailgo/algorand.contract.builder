@@ -1,6 +1,6 @@
 {
   "name": "algorand.contract.builder",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Compose, compile and deploy Algorand contracts: Solidity through puya-sol, logic signatures, ASAs and Algorand TypeScript.",
   "license": "AGPL-3.0-only",
   "private": true,
