@@ -1,0 +1,116 @@
+# algorand.contract.builder
+
+Write a contract in a form, compile it for the Algorand Virtual Machine, prove what was compiled, and deploy it to Algorand from your own wallet.
+
+It is [contract.builder](https://github.com/AgenticPlace/contract.builder) joined to [puya-sol](https://github.com/ailgo/puya-sol), the Solidity compiler for Algorand. The form, the editor, the proofs and the look come from the first; the compiler comes from the second.
+
+> **puya-sol is pre-release and has not been audited.** Solidity compiled by it does not behave exactly as it does on an EVM chain. An application compiled from Solidity can never be updated or deleted. Use TestNet until you have read the contract's TEAL and tested it. MainNet is off until you tick a box that says so.
+
+## The modes
+
+Algorand has more than one thing it calls a contract. Each has a mode.
+
+| Mode | What it is | Written in | Compiler |
+|---|---|---|---|
+| Application | A stateful program with its own account, called by ARC-4 methods | Solidity | puya-sol |
+| Logic signature · contract account | A program that *is* an account: it approves or refuses each transaction that spends from it | Solidity | puya-sol |
+| Logic signature · delegated | A program an account holder signs, so others can send the transactions it approves from that account | Solidity | puya-sol |
+| Asset (ASA) | A token made by one transaction. Nothing to compile | a form | none |
+| Native application | An application with what Solidity cannot express here: opt-in and per-account state, update and delete | Algorand TypeScript | puya-ts |
+
+Kinds that ship: Counter, Storage, ASA issuer, Vault and Consensus (applications); HashLock, AsaOptIn, LowFeeOnly, CallOneApp and RecurringPayment (logic signatures); Membership, Managed and a blank contract (native).
+
+## Start
+
+Needs Node 24, and to compile Solidity: g++ 13.3 or newer, CMake 3.21.3 or newer, Boost 1.83 or newer with static libraries, [uv](https://docs.astral.sh/uv/), about 3.5 GB of disk and an hour of patience.
+
+```sh
+git clone https://github.com/ailgo/algorand.contract.builder
+cd algorand.contract.builder
+npm ci
+npm run toolchain     # fetches the pinned puya-sol, builds it, installs Puya, compiles an example
+npm start             # builds the page and serves it at http://127.0.0.1:4041
+```
+
+Do not clone with `--recursive`: the compiler's sources are large, and `npm run toolchain` fetches only the pinned commits, shallow.
+
+Without the toolchain the page still opens: the ASA mode and the Native mode work, and the Solidity modes say what is missing. `npx acb doctor` says what this machine has.
+
+No root? `node scripts/toolchain.mjs --check` prints how to unpack Boost under `toolchain/.deps` without it.
+
+## How it fits together
+
+```
+ page (127.0.0.1:4041)  ──  POST /api/compile-sol  ──▶  companion  ──▶  puya-sol ──▶ puya
+   form → source                                         (Node, loopback only)
+   artifact, proof                                    ◀──  programs, TEAL, ARC-56, hashes
+   plan → simulate → your wallet signs → algod
+```
+
+- **The companion** (`companion/`) is a small Node server with no dependencies. It listens on 127.0.0.1 only, answers only its own page (Host and Origin are checked), takes JSON only, and runs the compiler with a fixed argument list, in a scratch directory, without a shell. A request cannot name a path or an option outside an allowlist (`shared/flags.ts`). It never sees a key.
+- **The page** (`src/`) builds every transaction, simulates it against the network, shows what it will do and cost, and hands it to your wallet. Keys stay in the wallet.
+- **`acb`** (`companion/cli.ts`) does the same from a terminal: `compile`, `prove`, `verify`, `plan`, `simulate`, `deploy`, `lsig sign`.
+- **`shared/`** is the code all three use: limits, flags, ARC-4 arguments, transaction plans, proofs.
+
+## Deploying an application compiled from Solidity
+
+It takes two submissions, because a group cannot call an application created in the same group.
+
+1. **Create.** A bare application call with the two programs, the state schema and the extra pages.
+2. **Fund and construct.** One atomic group: a payment to the application's account, then `__postInit(...)` with the constructor's arguments. Solidity storage lives in boxes, and the application's account pays their minimum balance; that is what the payment is for.
+
+Between the two, the application exists and refuses every call but `__postInit` from its creator. If step 2 fails, nothing is lost: open the application in **Call** and send it again.
+
+Each step is simulated before it is signed. The simulation supplies the box references and the fee.
+
+## Proofs
+
+A proof is a JSON file that pins the sources, the compiler options, the compiler (commits and binary hash) and the SHA-256 of every program. **Prove** compiles the sources again on your machine and compares. **Verify live** fetches a deployed application's programs from the network and compares them byte for byte.
+
+A proof says the bytes come from the source. It does not say the source is right.
+
+## Networks and wallets
+
+TestNet by default; LocalNet (with KMD) and MainNet are in the list. Wallets: Pera, Defly, Lute. Nodes: AlgoNode, then Nodely. The network's genesis hash is checked before anything is sent.
+
+Browser wallets do not sign programs, so a delegated logic signature is signed outside the page — `acb lsig sign program.bin --out program.lsig` — and imported.
+
+From a terminal, `acb deploy` signs with `ALGORAND_DEPLOYER_MNEMONIC` on `ALGORAND_NETWORK` (default `testnet`). MainNet also needs `ALGORAND_DEPLOY_MAINNET=true` and `--i-accept-unaudited-compiler`.
+
+## What Solidity does differently here
+
+- The constructor runs in a second call, `__postInit`. `msg.sender` there is the creator.
+- No update, no delete, no opt-in, no per-account state. Use the Native mode for those.
+- `address` is 32 bytes. An address cannot share a storage slot with other fields; the kinds here keep addresses `immutable` or in arrays of their own.
+- Storage is in boxes. Every transaction must name the boxes it touches; the page finds them by simulation.
+- A call has 700 opcodes of budget, pooled across its group. "Ensure budget" in the compiler options adds to it for a named function.
+- Programs are limited to 16,384 bytes, approval and clear together.
+- `try/catch`, `delegatecall`, `selfdestruct`, salted `new` and `gasleft` are refused unless you accept, by name, that they diverge.
+- `libs/AVM.sol` is the compiler's own. A copy of it in your sources is refused: only the compiler's copy is wired to the AVM.
+
+## Tests
+
+```sh
+npm test
+```
+
+Offline tests always run. Tests that need a compiler are skipped, by name, where it is not installed.
+
+## Layout
+
+```
+toolchain/puya-sol   submodule, pinned (toolchain/pins.json)
+scripts/toolchain.mjs
+shared/              limits, flags, artifact, plan, proof, ARC-4 arguments
+companion/           server, sandbox, compile-sol, compile-ts, cli (acb)
+src/                 the page: modes, kinds, generators, chain, panels
+public/docs          documents the page links to
+public/proofs        proofs that ship with it
+test/
+```
+
+## Licence
+
+AGPL-3.0-only. See `LICENSE` and `NOTICE`: puya-sol (GPL-3.0-or-later, with an exception for what it compiles), Solidity (GPL-3.0) and Puya are separate programs, referenced and not copied. Contracts you generate are yours.
+
+Not affiliated with the Algorand Foundation.

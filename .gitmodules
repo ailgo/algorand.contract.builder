@@ -1,0 +1,3 @@
+[submodule "toolchain/puya-sol"]
+	path = toolchain/puya-sol
+	url = https://github.com/ailgo/puya-sol.git

@@ -1,0 +1,24 @@
+/* What algorand.contract.builder adds to the ALLCHAIN skin. */
+.bar { flex-wrap: wrap; row-gap: 6px; }
+.modes { display: flex; gap: 6px; flex-wrap: wrap; flex-basis: 100%; }
+.modes .tab[aria-selected="true"] { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #04101f; border-color: transparent; }
+.meter { height: 6px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; margin: 4px 0 10px; }
+.meter-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+.meter-fill.near { background: #f2c97d; }
+.meter-fill.over { background: #ff6b6b; }
+.step.off { opacity: .55; }
+.step.done h3 { color: #7ee0c0; }
+.step.on { border-color: rgba(86,204,242,.45); }
+details.group > summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; list-style: none; }
+details.group > summary::before { content: '▸ '; opacity: .6; }
+details.group[open] > summary::before { content: '▾ '; }
+details > summary.help { cursor: pointer; margin: 6px 0; }
+.ok { color: #7ee0c0; }
+span.err { color: #ff8a8a; }
+.out { white-space: pre-wrap; word-break: break-word; }
+.out.bad { color: #ff8a8a; }
+ul.err { color: #ffb38a; }
+ul.err li, ul.help li { margin: 4px 0; }
+.kv { align-items: baseline; gap: 8px; }
+label.check span.help { display: inline; }
+input[type="file"] { max-width: 100%; margin: 6px 0; color: inherit; }

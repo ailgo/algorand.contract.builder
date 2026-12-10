@@ -1,0 +1,35 @@
+algorand.contract.builder
+Free software under the GNU Affero General Public License, version 3 only (see LICENSE).
+
+It is made after contract.builder (github.com/AgenticPlace/contract.builder, AGPL-3.0-only), the
+browser contract builder for EVM chains. These files are adapted from it: src/skin.css,
+src/editor.ts, src/store.ts, src/kinds.ts, the frame of src/main.ts and src/ui.ts, and index.html.
+The Consensus kind (src/generators/consensus.ts) keeps its ratios, ladder and delays and is
+otherwise written again for the AVM.
+
+It uses these separately licensed works. None of them is copied into this repository.
+
+  puya-sol                 GPL-3.0-or-later   the Solidity frontend for Puya (github.com/ailgo/puya-sol,
+                                              a fork of github.com/algorandfoundation/puya-sol). Referenced
+                                              as a git submodule at toolchain/puya-sol, built on your
+                                              machine, and run as a separate program. Its licence carries
+                                              an exception: what it compiles is yours under any terms.
+  solc (Solidity)          GPL-3.0            linked into the puya-sol binary you build
+  libs/AVM.sol             MIT                puya-sol's library, read by the compiler from its own build
+  Puya                     AGPL-3.0-or-later  the compiler backend, run as a separate program
+  puya-ts                  see its package    the Algorand TypeScript compiler, run as a separate program
+  algorand-typescript      see its package    imported by the contracts you write in the Native mode
+  algosdk                  MIT
+  @txnlab/use-wallet       MIT                and its Pera, Defly, Lute and KMD adapters
+  CodeMirror 6             MIT
+
+No compiler binary is distributed here. If you distribute a puya-sol binary you built, the GPL's
+terms for it and for Solidity are yours to meet.
+
+Contracts you generate carry the licence you choose in the form (MIT by default); they are your
+work, not a derivative of this program.
+
+puya-sol is pre-release and has not been audited. Nothing here is advice that a contract is safe.
+
+algorand.contract.builder is not affiliated with the Algorand Foundation, Algorand Technologies,
+or any wallet or network it names.
