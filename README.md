@@ -99,6 +99,8 @@ From a terminal, `acb deploy` signs with `ALGORAND_DEPLOYER_MNEMONIC` on `ALGORA
 - `try/catch`, `delegatecall`, `selfdestruct`, salted `new` and `gasleft` are refused unless you accept, by name, that they diverge.
 - `libs/AVM.sol` is the compiler's own. A copy of it in your sources is refused: only the compiler's copy is wired to the AVM.
 
+See `ROADMAP.md` for what comes next.
+
 ## Tests
 
 ```sh
