@@ -3,6 +3,7 @@
 | Document | For |
 |---|---|
 | [`../README.md`](../README.md) | What this is, how to start, what has been run |
+| [`usage.md`](usage.md) | Using it: start to TestNet in the page and from a terminal, with real output, and troubleshooting |
 | [`puya-sol.md`](puya-sol.md) | The Solidity compiler: its pipeline, how it is built and run here, options, what Solidity means on the AVM, its library, limits, trusting its output, moving the pin |
 | [`deploy.md`](deploy.md) | The way onto the chain: the Deploy ladder, each mode's path, MainNet, recovering a deploy that stopped |
 | [`acb.md`](acb.md) | The command line: every command, option, environment variable and exit status |

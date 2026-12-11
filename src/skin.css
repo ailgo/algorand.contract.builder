@@ -238,3 +238,14 @@ a { color: var(--accent2); }
 .doc { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: .76rem; line-height: 1.55; color: var(--text); }
 .doc.edit { display: block; width: 100%; min-height: 55vh; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: #05070b; resize: vertical; }
 .doc.edit[hidden] { display: none; }
+
+/* FAQ */
+.faq { border-top: 1px solid var(--border); padding: 7px 0; }
+.faq:first-of-type { border-top: 0; }
+.faq > summary { cursor: pointer; list-style: none; font-size: .86rem; display: flex; gap: 8px; }
+.faq > summary::-webkit-details-marker { display: none; }
+.faq > summary::before { content: '▸'; color: var(--faint); font-size: .7rem; padding-top: 3px; }
+.faq[open] > summary::before { content: '▾'; }
+.faq > p { margin: 6px 0 2px 16px; }
+.faq-docs .item { flex-wrap: wrap; }
+.faq-docs .item .meta { white-space: normal; flex-basis: 100%; }

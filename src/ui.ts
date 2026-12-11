@@ -71,7 +71,7 @@ export function openDialog(heading: string, body: HTMLElement, wide = false): vo
 export const closeDialog = (): void => $<HTMLDialogElement>('dialog').close();
 
 // ── state ────────────────────────────────────────────────────────────────────
-export type Panel = 'build' | 'deploy' | 'interact' | 'proofs' | 'txns';
+export type Panel = 'build' | 'deploy' | 'interact' | 'proofs' | 'txns' | 'faq';
 /** An application to call. `solidity` applications take their constructor through __postInit and carry addresses as 32 bytes. */
 export type Target = { name: string; network: NetworkId; appId: bigint; arc56: Arc56; compiler: string };
 export type Compiled = { source: string; flagsKey: string; mode: ModeId; file: string; result: CompileResult };

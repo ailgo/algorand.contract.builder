@@ -1,8 +1,72 @@
+<div align="center">
+
 # algorand.contract.builder
 
-Write a contract in a form, compile it for the Algorand Virtual Machine, prove what was compiled, and deploy it to Algorand from your own wallet.
+**Write, compile, prove and deploy Algorand smart contracts, from a form or by hand, with your own wallet.**
+
+Solidity → AVM through [puya-sol](https://github.com/ailgo/puya-sol) · Algorand TypeScript through puya-ts · ASAs with no compiler
+
+[![Algorand](<https://img.shields.io/badge/Algorand-AVM%2013-000000?style=for-the-badge&logo=algorand&logoColor=white>)](https://developer.algorand.org/docs/get-details/dapps/avm/)
+[![TestNet](<https://img.shields.io/badge/TestNet-default-00C2A8?style=for-the-badge&logo=algorand&logoColor=white>)](docs/deploy.md)
+[![MainNet](<https://img.shields.io/badge/MainNet-guarded-6C47FF?style=for-the-badge&logo=algorand&logoColor=white>)](docs/deploy.md#mainnet)
+
+[![Release](https://img.shields.io/github/v/release/ailgo/algorand.contract.builder?include_prereleases&label=release&color=00C2A8)](https://github.com/ailgo/algorand.contract.builder/releases)
+[![License: AGPL-3.0-only](<https://img.shields.io/badge/license-AGPL--3.0--only-blue>)](LICENSE)
+[![puya-sol](<https://img.shields.io/badge/puya--sol-5eed4d44-000000?logo=algorand&logoColor=white>)](docs/puya-sol.md)
+[![Puya](<https://img.shields.io/badge/Puya-5.10.1-000000?logo=algorand&logoColor=white>)](toolchain/pins.json)
+[![solc](<https://img.shields.io/badge/solc-0.8.39-363636?logo=solidity&logoColor=white>)](docs/puya-sol.md#the-pipeline)
+[![puya-ts](<https://img.shields.io/badge/puya--ts-1.3.1-3178C6?logo=typescript&logoColor=white>)](package.json)
+[![Node](<https://img.shields.io/badge/Node-%E2%89%A524-5FA04E?logo=nodedotjs&logoColor=white>)](package.json)
+
+**Languages**
+
+[![TypeScript](<https://img.shields.io/badge/TypeScript-92.5%25-3178C6?logo=typescript&logoColor=white>)](src)
+[![CSS](<https://img.shields.io/badge/CSS-4.9%25-663399?logo=css&logoColor=white>)](src/skin.css)
+[![JavaScript](<https://img.shields.io/badge/JavaScript-1.9%25-F7DF1E?logo=javascript&logoColor=black>)](scripts)
+[![HTML](<https://img.shields.io/badge/HTML-0.7%25-E34F26?logo=html5&logoColor=white>)](index.html)
+
+**Contracts it builds**
+
+[![Solidity](<https://img.shields.io/badge/Solidity-applications%20%C2%B7%20logic%20signatures-363636?logo=solidity&logoColor=white>)](docs/puya-sol.md)
+[![Algorand TypeScript](<https://img.shields.io/badge/Algorand%20TypeScript-native%20applications-3178C6?logo=typescript&logoColor=white>)](docs/usage.md#3-build)
+[![ASA](<https://img.shields.io/badge/ASA-assets-000000?logo=algorand&logoColor=white>)](docs/usage.md#4-deploy)
+
+[Using it](docs/usage.md) · [Compiler](docs/puya-sol.md) · [Deploying](docs/deploy.md) · [acb CLI](docs/acb.md) · [Companion](docs/companion.md) · [Proofs](docs/proofs.md) · [Review](docs/review.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+
+</div>
+
+---
 
 It is [contract.builder](https://github.com/AgenticPlace/contract.builder) joined to [puya-sol](https://github.com/ailgo/puya-sol), the Solidity compiler for Algorand. The form, the editor, the proofs and the look come from the first; the compiler comes from the second.
+
+> [!WARNING]
+> **puya-sol is pre-release and has not been audited.** Solidity compiled by it does not behave exactly as it does on an EVM chain ([what differs](docs/puya-sol.md#solidity-on-the-avm)). An application compiled from Solidity can never be updated or deleted. Use TestNet until you have read the contract's TEAL ([`docs/review.md`](docs/review.md)) and tested it. MainNet is off until you tick a box that says so ([MainNet](docs/deploy.md#mainnet)).
+
+## Quick start
+
+```sh
+git clone https://github.com/ailgo/algorand.contract.builder && cd algorand.contract.builder
+npm ci
+npm run toolchain   # once: builds the pinned puya-sol, installs Puya
+npm start           # open http://localhost:4041/
+```
+
+Then: choose a mode and a kind, press **Compile**, climb the **Deploy** ladder with your wallet on TestNet, and call it in **Call**. The **FAQ** tab in the page answers the first questions and links every document. Walkthrough with real output: [`docs/usage.md`](docs/usage.md). Requirements and no-root builds: [Start](#start).
+
+## Documentation
+
+| Document | Read it for |
+|---|---|
+| [Using it](docs/usage.md) | Start to TestNet, in the page and from a terminal, each step with what happens underneath; troubleshooting |
+| [puya-sol, the Solidity compiler](docs/puya-sol.md) | The pipeline, how it is built and run here, options, what Solidity means on the AVM, `libs/AVM.sol`, limits, moving the pin |
+| [Deploying](docs/deploy.md) | The Deploy ladder rung by rung, each mode's path, wallets, MainNet, where a refusal happened |
+| [acb](docs/acb.md) | The command line: every command, option, environment variable and exit status |
+| [The companion](docs/companion.md) | The local compile service: endpoints, libraries, what it refuses and why, settings |
+| [Proofs](docs/proofs.md) | The proof format, checking one, verify links, the proofs that ship |
+| [Review](docs/review.md) | The TEAL of every shipped kind read against its source |
+| [Parsec](docs/parsec.md) | The Parsec wallet over Parsec Connect |
+| [Consensus](public/docs/consensus.md) | The Consensus kind: ratios, motions, expiry, costs |
+| [All documents](docs/README.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Notice](NOTICE) | |
 
 ## Part of ailgo
 
@@ -173,4 +237,4 @@ test/
 
 AGPL-3.0-only. See `LICENSE` and `NOTICE`: puya-sol (GPL-3.0-or-later, with an exception for what it compiles), Solidity (GPL-3.0) and Puya are separate programs, referenced and not copied. Contracts you generate are yours.
 
-Not affiliated with the Algorand Foundation.
+Algorand and the Algorand logo are trademarks of the Algorand Foundation, used here to name the network this builds for. This project is not affiliated with or endorsed by the Algorand Foundation.

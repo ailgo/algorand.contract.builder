@@ -14,6 +14,11 @@ What changed, and above all what was fixed, in each release. The reading behind 
 
 ### Added
 
+- **FAQ tab** in the page: the first questions answered, each linking to its document, with every
+  document and repository listed.
+- **`docs/usage.md`**: using it, from start to TestNet, in the page and with `acb`, each step with what
+  happens underneath, real output, and troubleshooting.
+- **README**: badges for the network, toolchain and languages; a documentation table; a quick start.
 - **`docs/puya-sol.md`**: the Solidity compiler explained in full, linked into puya-sol's own
   documentation at the pinned commit; the README now says how the ailgo repositories fit together.
 - **Import a contract**, with every file it imports by a relative path: from a library the companion

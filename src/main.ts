@@ -15,6 +15,7 @@ import { deployPanel } from './panels/deploy.ts';
 import { interactPanel } from './panels/interact.ts';
 import { openVerify, proofsPanel } from './panels/proofs.ts';
 import { txnsPanel } from './panels/txns.ts';
+import { faqPanel } from './panels/faq.ts';
 import { clearHistory, decodeShare, encodeShare, loadHistory, loadWork, pushHistory, saveWork, type Work } from './store.ts';
 import { openImport } from './importer.ts';
 import { $, S, ceiling, keepImported, keptImported, closeDialog, copy, editorHook, input, kv, mainnet, currentSource, download, fileName, h, kind, log, message, openDialog, opts, optsKey, regenerate, setDraw, short, title, wallet, work, type Panel } from './ui.ts';
@@ -287,14 +288,14 @@ function openHistory(): void {
 
 // ── frame ────────────────────────────────────────────────────────────────────
 function renderRail(): void {
-  const steps: [Panel, string, string][] = [['build', '{ }', 'Build'], ['deploy', '↑', 'Deploy'], ['interact', 'ƒ', 'Call'], ['proofs', '▣', 'Proofs'], ['txns', '⇄', 'Txns']];
+  const steps: [Panel, string, string][] = [['build', '{ }', 'Build'], ['deploy', '↑', 'Deploy'], ['interact', 'ƒ', 'Call'], ['proofs', '▣', 'Proofs'], ['txns', '⇄', 'Txns'], ['faq', '?', 'FAQ']];
   $('rail').replaceChildren(...steps.map(([id, glyph, label]) => h('button', {
     type: 'button', 'aria-current': String(S.panel === id), title: label, onclick: () => { S.panel = id; renderRail(); renderPanel(); },
   }, h('b', {}, glyph), label)));
 }
 function renderPanel(): void {
   syncEditor();
-  const views: Record<Panel, () => HTMLElement[]> = { build: buildPanel, deploy: deployPanel, interact: interactPanel, proofs: proofsPanel, txns: txnsPanel };
+  const views: Record<Panel, () => HTMLElement[]> = { build: buildPanel, deploy: deployPanel, interact: interactPanel, proofs: proofsPanel, txns: txnsPanel, faq: faqPanel };
   $('panel').replaceChildren(...views[S.panel]());
 }
 function renderAll(): void { renderTop(); renderModes(); renderKinds(); renderTools(); renderRail(); renderPanel(); }

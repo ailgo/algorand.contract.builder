@@ -6,6 +6,8 @@ delegated logic signatures. This document explains what the compiler does, how t
 and what Solidity means once it runs on Algorand. For depth it links to puya-sol's own documentation,
 **at the pinned commit**, so the links describe the compiler this builder actually uses.
 
+> Using the builder step by step, with real output: [`usage.md`](usage.md).
+
 > **Pre-release and not audited.** puya-sol's own status. Treat the compiler as part of what you review:
 > pin it, prove what it produced, read the TEAL. See [`review.md`](review.md) for what has been read here.
 
