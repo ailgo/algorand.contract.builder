@@ -5,6 +5,11 @@
       "name": "DeltaVerse",
       "path": "~/DeltaVerse/contracts/smart_contracts",
       "about": "DeltaVerse's Algorand contracts (Algorand TypeScript): BONA FIDE, the ASA suite, iNFT, PYTHAI, spintrade oracles, x402 receipts. github.com/AgenticPlace/DeltaVerse"
+    },
+    {
+      "name": "Pontifex",
+      "path": "~/SPINbridge/modules/pontifex/src",
+      "about": "Pontifex v1.5.1 (Solidity, MIT): the xERC20 bridge hub. Pons, Custodia, Mora, Porta, Troll, Omnipons and one adapter per method. Written for the EVM and not audited; most files import OpenZeppelin by a remapped path, which a library import does not follow. The Algorand side of a Pontifex route is the attested adapter's far end, not these contracts compiled for the AVM."
     }
   ]
 }
